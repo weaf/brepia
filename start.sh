@@ -57,6 +57,24 @@ if [ -z "${BREPIA_BREP_RUNNER:-}" ]; then
 fi
 echo "BRep runner: configured"
 
+# Read the documented llama-swap endpoint from .env.local before the health
+# check. Do not source the whole file into the launcher shell; only this one
+# non-secret local-runtime setting is needed at this stage.
+if [ -z "${BREPIA_LLAMA_SWAP_URL:-}" ] && [ -f "${SCRIPT_DIR}/.env.local" ]; then
+  BREPIA_LLAMA_SWAP_URL="$(awk -F= '
+    $1 == "BREPIA_LLAMA_SWAP_URL" {
+      sub(/^[^=]*=/, "")
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "")
+      gsub(/^"|"$/, "")
+      print
+      exit
+    }
+  ' "${SCRIPT_DIR}/.env.local")"
+  if [ -n "${BREPIA_LLAMA_SWAP_URL}" ]; then
+    export BREPIA_LLAMA_SWAP_URL
+  fi
+fi
+
 # podman <5 cannot parse {{.Label "key"}} in ps --format templates, which the
 # Supabase CLI relies on to find project containers. Prepend a shim for local
 # lifecycle, status and credential reads through the repository-local CLI.
@@ -75,7 +93,9 @@ else
     brepia_supabase_cli stop > /dev/null 2>&1 || true
     brepia_remove_stale_project_containers
   else
-    echo "Supabase: local stack is not running - starting on checkout-local ports"
+    echo "Supabase: local stack is not running - clearing stale project containers before start"
+    brepia_supabase_cli stop > /dev/null 2>&1 || true
+    brepia_remove_stale_project_containers
   fi
 
   # Podman 4.9 can leave a freshly recovered PostgreSQL container in the
@@ -168,6 +188,16 @@ if [ -z "${BREPIA_CREDENTIAL_ENCRYPTION_KEY:-}" ]; then
   value="$(vite_env_value BREPIA_CREDENTIAL_ENCRYPTION_KEY)"
   if [ -n "${value}" ]; then
     export BREPIA_CREDENTIAL_ENCRYPTION_KEY="${value}"
+  fi
+fi
+
+# ACP coding-agent routing is an explicit local experiment. Keep it default-off,
+# but propagate an opt-in from Vite development env files to the stable Nitro
+# server process started by this launcher.
+if [ -z "${BREPIA_EXPERIMENTAL_ACP_CODING_AGENTS:-}" ]; then
+  value="$(vite_env_value BREPIA_EXPERIMENTAL_ACP_CODING_AGENTS)"
+  if [ -n "${value}" ]; then
+    export BREPIA_EXPERIMENTAL_ACP_CODING_AGENTS="${value}"
   fi
 fi
 

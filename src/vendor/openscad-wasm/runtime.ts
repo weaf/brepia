@@ -2,22 +2,15 @@ import generatedOpenScad from './openscad.js';
 import type { InitOptions, OpenSCAD } from './openscad.d.js';
 
 /**
- * Keep the generated Emscripten module unchanged, but make the runtime WASM
- * location deterministic. The default resolver is relative to the generated
- * worker chunk, which is build-layout dependent.
+ * Initialize the generated Emscripten module without overriding locateFile.
+ *
+ * The generated module uses `new URL("openscad.wasm", import.meta.url)`, which
+ * Vite rewrites to the fingerprinted production asset. A fixed
+ * `/assets/openscad.wasm` override breaks production builds because the emitted
+ * file is content-hashed.
  */
 export default function openScadRuntime(
   options: InitOptions = { noInitialRun: true },
 ): Promise<OpenSCAD> {
-  const upstreamLocateFile = options.locateFile;
-
-  return generatedOpenScad({
-    ...options,
-    locateFile: (filename, prefix) => {
-      if (filename === 'openscad.wasm' || filename.endsWith('/openscad.wasm')) {
-        return `${import.meta.env.BASE_URL}assets/openscad.wasm`;
-      }
-      return upstreamLocateFile?.(filename, prefix) ?? `${prefix}${filename}`;
-    },
-  });
+  return generatedOpenScad(options);
 }

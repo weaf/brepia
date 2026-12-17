@@ -532,7 +532,7 @@ export function CreativePromptProfilesSettings() {
               ) : null}
 
               <div className="rounded-lg border border-adam-neutral-800 bg-adam-neutral-950 p-3">
-                <pre className="max-h-[32rem] overflow-auto whitespace-pre-wrap break-words text-xs leading-relaxed text-adam-neutral-300">
+                <pre className="max-h-128 overflow-auto whitespace-pre-wrap wrap-break-word text-xs leading-relaxed text-adam-neutral-300">
                   {selected.promptTemplate ?? ''}
                 </pre>
               </div>

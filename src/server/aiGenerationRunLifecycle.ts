@@ -1,4 +1,4 @@
-import type { AiTurnProvenance } from './aiTurnProvenance';
+import type { DurableAiTurnProvenance } from './aiTurnProvenance';
 import { logError } from './serverLog';
 import {
   cancelGenerationRun,
@@ -61,7 +61,7 @@ export class AiGenerationRunLifecycle {
     return next;
   }
 
-  dispatched(provenance: AiTurnProvenance): Promise<void> {
+  dispatched(provenance: DurableAiTurnProvenance): Promise<void> {
     const now = new Date().toISOString();
     return this.enqueue('model_dispatched', {
       status: 'running',
@@ -81,7 +81,9 @@ export class AiGenerationRunLifecycle {
             ? 'Codex CLI transport selected.'
             : provenance.transportKind === 'cli-agent'
               ? 'CLI agent transport selected.'
-              : 'Direct model transport selected.',
+              : provenance.transportKind === 'acp'
+                ? 'ACP coding-agent transport selected.'
+                : 'Direct model transport selected.',
     });
   }
 

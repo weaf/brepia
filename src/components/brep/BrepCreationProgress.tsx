@@ -241,7 +241,7 @@ export function BrepCreationProgress({
     <section
       className={
         variant === 'inline'
-          ? 'mx-3 mt-3 rounded-xl border border-adam-neutral-700 bg-adam-bg-secondary-dark/95 p-4 shadow-sm sm:mx-4'
+          ? 'mx-3 mt-3 rounded-xl border border-adam-neutral-700 bg-adam-bg-secondary-dark/95 p-4 shadow-xs sm:mx-4'
           : 'w-full max-w-md rounded-2xl border border-adam-neutral-700 bg-adam-bg-secondary-dark/95 p-5 shadow-lg sm:p-6'
       }
       aria-label="Native BRep generation status"
@@ -276,11 +276,11 @@ export function BrepCreationProgress({
             {currentLabel}
           </p>
           {latestActivityLabel ? (
-            <p className="mt-1 break-words text-xs leading-4 text-adam-neutral-300">
+            <p className="mt-1 wrap-break-word text-xs leading-4 text-adam-neutral-300">
               Latest activity: {latestActivityLabel}
             </p>
           ) : null}
-          <p className="mt-1 break-words text-[11px] text-adam-neutral-400">
+          <p className="mt-1 wrap-break-word text-[11px] text-adam-neutral-400">
             {generationRun ? 'Generation model' : 'Selected model'}: {modelLabel}
           </p>
         </div>
@@ -341,11 +341,11 @@ export function BrepCreationProgress({
                       #{event.sequence}
                     </span>
                     <div className="min-w-0">
-                      <p className="break-words text-adam-neutral-300">
+                      <p className="wrap-break-word text-adam-neutral-300">
                         {generationRunEventLabel(event)}
                       </p>
                       {event.errorCode && event.errorMessage ? (
-                        <p className="mt-0.5 break-words text-[10px] text-adam-neutral-500">
+                        <p className="mt-0.5 wrap-break-word text-[10px] text-adam-neutral-500">
                           {event.errorMessage}
                         </p>
                       ) : null}
@@ -374,7 +374,7 @@ export function BrepCreationProgress({
               <div key={row.label} className="contents">
                 <dt className="text-adam-neutral-500">{row.label}</dt>
                 <dd
-                  className={`min-w-0 break-words text-adam-neutral-300 ${row.mono ? 'font-mono text-[10px]' : ''}`}
+                  className={`min-w-0 wrap-break-word text-adam-neutral-300 ${row.mono ? 'font-mono text-[10px]' : ''}`}
                   title={row.value}
                 >
                   {row.value}

@@ -525,7 +525,7 @@ function BuiltinProviderCard({
             <Icon className="h-4 w-4 text-adam-blue" />
           </div>
           <div className="min-w-0">
-            <div className="break-words text-sm font-medium text-adam-neutral-50">
+            <div className="wrap-break-word text-sm font-medium text-adam-neutral-50">
               {provider.label}
             </div>
             <div className="mt-0.5 break-all text-xs text-adam-neutral-300">
@@ -850,7 +850,7 @@ function ProviderForm({
         <select
           value={driver}
           onChange={(event) => setDriver(event.target.value as ProviderDriver)}
-          className="h-9 w-full rounded-md border border-adam-neutral-700 bg-adam-background-1 px-3 text-sm text-adam-neutral-100 outline-none focus:border-adam-blue/50"
+          className="h-9 w-full rounded-md border border-adam-neutral-700 bg-adam-background-1 px-3 text-sm text-adam-neutral-100 outline-hidden focus:border-adam-blue/50"
         >
           <option value="openai-compatible">OpenAI Compatible</option>
           <option value="anthropic">Anthropic</option>
@@ -994,7 +994,7 @@ function CustomProviderCard({
             <Icon className="h-4 w-4 text-adam-blue" />
           </div>
           <div className="min-w-0">
-            <div className="break-words text-sm font-medium text-adam-neutral-50">
+            <div className="wrap-break-word text-sm font-medium text-adam-neutral-50">
               {detail.name}
             </div>
             <div className="mt-0.5 break-all text-xs text-adam-neutral-300">

@@ -25,6 +25,10 @@ import {
 } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { usePreview } from '@/hooks/usePreview';
+import { pngDataUrlToBlob } from '@/utils/pngDataUrlToBlob';
+import { useInspectionPreview } from '@/hooks/useInspectionPreview';
+import { shouldShowCadAssistantText } from '@/lib/cadChatTextVisibility';
+import { useAuth } from '@/contexts/AuthContext';
 import { useImageData } from '@/hooks/useImageData';
 import { useMeshData } from '@/hooks/useMeshData';
 import { generatePreview, generateColoredPreview } from '@/utils/meshUtils';
@@ -59,6 +63,7 @@ import { Streamdown } from 'streamdown';
 import type { Model } from '@shared/types';
 import type { ModelConfig } from '@/types/misc';
 import { useConversation } from '@/contexts/ConversationContext';
+import { shouldShowProcessingStatus } from '@/components/chat/processingStatus';
 
 type MessageBubbleProps = {
   message: TreeNode<ChatMessage>;
@@ -74,32 +79,41 @@ type MessageBubbleProps = {
   onRestore?: () => void;
 };
 
-export function MessageBubble(props: MessageBubbleProps) {
-  const { conversation } = useConversation();
+function ProcessingStatus() {
+  return (
+    <div
+      className="text-adam-text-secondary flex min-h-9 items-center gap-2 text-sm"
+      role="status"
+      aria-live="polite"
+    >
+      <span
+        className="bg-adam-blue h-2 w-2 shrink-0 animate-pulse rounded-full"
+        aria-hidden="true"
+      />
+      <span>Brepia is processing your request…</span>
+    </div>
+  );
+}
 
+export function MessageBubble(props: MessageBubbleProps) {
   if (props.message.role === 'user') {
-    const showPreparingModel =
-      conversation.type === 'parametric' &&
-      props.isLoading &&
-      props.isLastMessage === true;
+    const showProcessingStatus = shouldShowProcessingStatus({
+      isLoading: props.isLoading,
+      isLastMessage: props.isLastMessage === true,
+      hasVisibleProgress: false,
+    });
 
     return (
       <>
         <UserBubble {...props} />
-        {showPreparingModel ? (
-          <div className="flex min-w-0 max-w-full justify-start overflow-hidden">
-            <div className="mr-2 mt-1 shrink-0">
-              <Avatar className="flex h-9 w-9 items-center justify-center border border-adam-neutral-700 bg-adam-neutral-950 p-1.5">
+        {showProcessingStatus ? (
+          <div className="flex max-w-full min-w-0 justify-start overflow-hidden">
+            <div className="mt-1 mr-2 shrink-0">
+              <Avatar className="border-adam-neutral-700 bg-adam-neutral-950 flex h-9 w-9 items-center justify-center border p-1.5">
                 <BrepiaMark title="Brepia" className="h-full w-full" />
               </Avatar>
             </div>
-            <div className="flex min-h-9 items-center gap-2 text-sm text-adam-text-secondary">
-              <span
-                className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-adam-blue"
-                aria-hidden="true"
-              />
-              <span>Preparing model...</span>
-            </div>
+            <ProcessingStatus />
           </div>
         ) : null}
       </>
@@ -172,9 +186,9 @@ function UploadedImage({ id, alt }: { id: string; alt: string }) {
   }
 
   return (
-    <div className="flex h-20 w-20 items-center justify-center rounded-lg bg-adam-neutral-900">
+    <div className="bg-adam-neutral-900 flex h-20 w-20 items-center justify-center rounded-lg">
       {isDataError || isUrlError ? (
-        <X className="h-5 w-5 text-adam-text-secondary" />
+        <X className="text-adam-text-secondary h-5 w-5" />
       ) : (
         <ActivityIndicator
           label="Loading image"
@@ -285,9 +299,9 @@ function UserBubble({
     isEditing;
 
   return (
-    <div className="flex w-full min-w-0 max-w-full justify-start">
-      <div className="mr-2 mt-1">
-        <UserAvatar className="h-9 w-9 border border-adam-neutral-700 bg-adam-neutral-950 p-0" />
+    <div className="flex w-full max-w-full min-w-0 justify-start">
+      <div className="mt-1 mr-2">
+        <UserAvatar className="border-adam-neutral-700 bg-adam-neutral-950 h-9 w-9 border p-0" />
       </div>
       <div
         onMouseEnter={handleMouseEnter}
@@ -333,7 +347,7 @@ function UserBubble({
         {meshPreferencesParts.map((part, index) => (
           <span
             key={`pref-${index}`}
-            className="w-fit rounded-full bg-adam-neutral-800 px-2 py-1 text-xs text-adam-text-secondary"
+            className="bg-adam-neutral-800 text-adam-text-secondary w-fit rounded-full px-2 py-1 text-xs"
           >
             {part.data.topology} · {part.data.polygonCount.toLocaleString()}{' '}
             polys
@@ -352,14 +366,14 @@ function UserBubble({
                 value={input}
                 ref={textareaRef}
                 onChange={(e) => setInput(e.target.value)}
-                className="block h-auto min-h-0 w-full resize-none overflow-hidden whitespace-pre-line break-words border-none bg-adam-neutral-800 px-3 py-2 text-sm sm:px-4"
+                className="bg-adam-neutral-800 block h-auto min-h-0 w-full resize-none overflow-hidden border-none px-3 py-2 text-sm wrap-break-word whitespace-pre-line sm:px-4"
                 rows={1}
                 style={{ gridArea: '1 / -1' }}
               />
             )}
             <div
               className={cn(
-                'pointer-events-none col-start-1 row-start-1 overflow-hidden whitespace-pre-wrap break-words px-3 py-2 text-sm sm:px-4',
+                'pointer-events-none col-start-1 row-start-1 overflow-hidden px-3 py-2 text-sm wrap-break-word whitespace-pre-wrap sm:px-4',
                 isEditing ? 'opacity-0' : '',
               )}
             >
@@ -370,7 +384,7 @@ function UserBubble({
         )}
 
         {showActions && (
-          <div className="absolute bottom-[-1.5rem] right-2 flex items-center gap-0.5 rounded-sm border border-adam-neutral-700 bg-adam-bg-secondary-dark p-0.5">
+          <div className="border-adam-neutral-700 bg-adam-bg-secondary-dark absolute right-2 -bottom-6 flex items-center gap-0.5 rounded-sm border p-0.5">
             {!isEditing ? (
               <>
                 {onEditUserText && (
@@ -389,14 +403,14 @@ function UserBubble({
                           disabled={isLoading}
                           onClick={() => setIsEditing(true)}
                         >
-                          <Pencil className="h-3 w-3 p-0 text-adam-neutral-100" />
+                          <Pencil className="text-adam-neutral-100 h-3 w-3 p-0" />
                         </Button>
                       </TooltipTrigger>
                       <TooltipContent>Edit</TooltipContent>
                     </Tooltip>
                     <Separator
                       orientation="vertical"
-                      className="h-4 bg-adam-neutral-700"
+                      className="bg-adam-neutral-700 h-4"
                     />
                   </>
                 )}
@@ -406,13 +420,13 @@ function UserBubble({
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-6 w-6 rounded-sm p-0 hover:bg-adam-neutral-800"
+                        className="hover:bg-adam-neutral-800 h-6 w-6 rounded-sm p-0"
                         onClick={handleCopy}
                       >
                         {copied ? (
-                          <Check className="h-3 w-3 p-0 text-adam-neutral-100" />
+                          <Check className="text-adam-neutral-100 h-3 w-3 p-0" />
                         ) : (
-                          <Copy className="h-3 w-3 p-0 text-adam-neutral-100" />
+                          <Copy className="text-adam-neutral-100 h-3 w-3 p-0" />
                         )}
                       </Button>
                     </TooltipTrigger>
@@ -423,7 +437,7 @@ function UserBubble({
                   <>
                     <Separator
                       orientation="vertical"
-                      className="h-4 bg-adam-neutral-700"
+                      className="bg-adam-neutral-700 h-4"
                     />
                     <BranchNavigation
                       branchCount={message.siblings.length}
@@ -441,21 +455,21 @@ function UserBubble({
                   variant="ghost"
                   size="icon"
                   onClick={handleEdit}
-                  className="h-6 w-6 rounded-sm p-0 hover:bg-adam-blue"
+                  className="hover:bg-adam-blue h-6 w-6 rounded-sm p-0"
                 >
-                  <Check className="h-3 w-3 p-0 text-adam-neutral-100" />
+                  <Check className="text-adam-neutral-100 h-3 w-3 p-0" />
                 </Button>
                 <Separator
                   orientation="vertical"
-                  className="h-4 bg-adam-neutral-700"
+                  className="bg-adam-neutral-700 h-4"
                 />
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="h-6 w-6 rounded-sm p-0 hover:bg-adam-neutral-800"
+                  className="hover:bg-adam-neutral-800 h-6 w-6 rounded-sm p-0"
                   onClick={handleCancel}
                 >
-                  <X className="h-3 w-3 p-0 text-adam-neutral-100" />
+                  <X className="text-adam-neutral-100 h-3 w-3 p-0" />
                 </Button>
               </>
             )}
@@ -504,20 +518,22 @@ function AssistantBubble({
 
   const text = useMemo(
     () =>
-      conversation.type === 'parametric' && lastParametricBuildIndex !== -1
-        ? ''
-        : message.parts
-            .filter(
-              (
-                p,
-              ): p is Extract<
-                (typeof message.parts)[number],
-                { type: 'text' }
-              > => p.type === 'text',
-            )
-            .map((p) => cleanAssistantText(p.text))
-            .filter((visibleText) => !!visibleText)
-            .join(''),
+      message.parts
+        .filter(
+          (
+            p,
+            index,
+          ): p is Extract<(typeof message.parts)[number], { type: 'text' }> =>
+            p.type === 'text' &&
+            shouldShowCadAssistantText(
+              conversation.type,
+              lastParametricBuildIndex,
+              index,
+            ),
+        )
+        .map((p) => cleanAssistantText(p.text))
+        .filter((visibleText) => !!visibleText)
+        .join(''),
     [conversation.type, lastParametricBuildIndex, message],
   );
   const answerText = useMemo(
@@ -531,12 +547,15 @@ function AssistantBubble({
   );
   const hasVisibleProgress = useMemo(
     () =>
-      message.parts.some((part) => {
+      message.parts.some((part, index) => {
         if (part.type === 'reasoning') return Boolean(part.text.trim());
         if (part.type === 'text') {
           if (
-            conversation.type === 'parametric' &&
-            lastParametricBuildIndex !== -1
+            !shouldShowCadAssistantText(
+              conversation.type,
+              lastParametricBuildIndex,
+              index,
+            )
           ) {
             return false;
           }
@@ -560,7 +579,11 @@ function AssistantBubble({
       message.parts,
     ],
   );
-  const showPreparingModel = isLoading && isLastMessage && !hasVisibleProgress;
+  const showProcessingStatus = shouldShowProcessingStatus({
+    isLoading,
+    isLastMessage,
+    hasVisibleProgress,
+  });
   const branchIndex = message.siblings.findIndex((b) => b.id === message.id);
   const leafNodes = useMemo(
     () =>
@@ -582,27 +605,22 @@ function AssistantBubble({
   };
 
   return (
-    <div className="flex min-w-0 max-w-full justify-start overflow-hidden">
-      <div className="mr-2 mt-1 shrink-0">
-        <Avatar className="flex h-9 w-9 items-center justify-center border border-adam-neutral-700 bg-adam-neutral-950 p-1.5">
+    <div className="flex max-w-full min-w-0 justify-start overflow-hidden">
+      <div className="mt-1 mr-2 shrink-0">
+        <Avatar className="border-adam-neutral-700 bg-adam-neutral-950 flex h-9 w-9 items-center justify-center border p-1.5">
           <BrepiaMark title="Brepia" className="h-full w-full" />
         </Avatar>
       </div>
-      <div className="flex min-w-0 max-w-[calc(100%-3rem)] flex-1 flex-col gap-2">
-        {showPreparingModel && (
-          <div className="flex min-h-9 items-center gap-2 text-sm text-adam-text-secondary">
-            <span
-              className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-adam-blue"
-              aria-hidden="true"
-            />
-            <span>Preparing model...</span>
-          </div>
-        )}
+      <div className="flex max-w-[calc(100%-3rem)] min-w-0 flex-1 flex-col gap-2">
+        {showProcessingStatus && <ProcessingStatus />}
         {message.parts.map((part, index) => {
           if (part.type === 'text') {
             if (
-              conversation.type === 'parametric' &&
-              lastParametricBuildIndex !== -1
+              !shouldShowCadAssistantText(
+                conversation.type,
+                lastParametricBuildIndex,
+                index,
+              )
             ) {
               return null;
             }
@@ -613,7 +631,7 @@ function AssistantBubble({
             return (
               <div
                 key={index}
-                className="chat-markdown min-w-0 max-w-full overflow-hidden rounded-lg bg-adam-neutral-800 px-3 py-2 text-sm text-adam-text-primary"
+                className="chat-markdown bg-adam-neutral-800 text-adam-text-primary max-w-full min-w-0 overflow-hidden rounded-lg px-3 py-2 text-sm"
               >
                 <Streamdown parseIncompleteMarkdown>{visibleText}</Streamdown>
               </div>
@@ -673,6 +691,11 @@ function AssistantBubble({
               index === lastParametricBuildIndex &&
               part.state === 'output-available' &&
               !!artifact;
+            const inspectionUploaded =
+              part.state === 'output-available' &&
+              isRecord(part.output) &&
+              isRecord(part.output.inspection) &&
+              part.output.inspection.imageAttached === true;
             return (
               <ToolBlock
                 key={index}
@@ -692,27 +715,34 @@ function AssistantBubble({
                 }
                 previewBody={
                   showThumbnail && artifact ? (
-                    <button
-                      type="button"
-                      className="block w-full"
-                      onClick={() => onViewArtifact?.(artifact)}
-                    >
-                      <ParametricImagePreview
+                    <>
+                      <button
+                        type="button"
+                        className="block w-full"
+                        onClick={() => onViewArtifact?.(artifact)}
+                      >
+                        <ParametricImagePreview
+                          toolCallId={part.toolCallId}
+                          project={artifact.project}
+                        />
+                      </button>
+                      <InspectionEvidencePanel
                         toolCallId={part.toolCallId}
-                        project={artifact.project}
+                        imageAttached={inspectionUploaded}
+                        outputMessage={getStringField(part.output, 'message')}
                       />
-                    </button>
+                    </>
                   ) : null
                 }
               >
                 {part.state === 'output-error' ? (
-                  <div className="border-b border-adam-neutral-700 p-3 text-xs text-red-300">
+                  <div className="border-adam-neutral-700 border-b p-3 text-xs text-red-300">
                     {part.errorText}
                   </div>
                 ) : null}
                 {artifactCode ? (
                   <ScrollArea className="h-80 w-full">
-                    <pre className="m-0 whitespace-pre-wrap break-words p-3 text-xs text-adam-neutral-200">
+                    <pre className="text-adam-neutral-200 m-0 p-3 text-xs wrap-break-word whitespace-pre-wrap">
                       <code>{artifactCode}</code>
                     </pre>
                   </ScrollArea>
@@ -727,7 +757,7 @@ function AssistantBubble({
             return (
               <div
                 key={index}
-                className="chat-markdown min-w-0 max-w-full overflow-hidden rounded-lg bg-adam-neutral-800 px-3 py-2 text-sm text-adam-text-primary"
+                className="chat-markdown bg-adam-neutral-800 text-adam-text-primary max-w-full min-w-0 overflow-hidden rounded-lg px-3 py-2 text-sm"
               >
                 <Streamdown parseIncompleteMarkdown>{answerMessage}</Streamdown>
               </div>
@@ -755,11 +785,11 @@ function AssistantBubble({
 
         {!(isLoading && isLastMessage) && provenanceLines.length > 0 ? (
           <div
-            className="flex min-w-0 flex-col gap-0.5 text-[10px] leading-4 text-adam-text-tertiary"
+            className="text-adam-text-tertiary flex min-w-0 flex-col gap-0.5 text-[10px] leading-4"
             aria-label="AI turn provenance"
           >
             {provenanceLines.map((line) => (
-              <span key={line} className="break-words">
+              <span key={line} className="wrap-break-word">
                 {line}
               </span>
             ))}
@@ -792,7 +822,7 @@ function AssistantBubble({
                 </Button>
                 <Separator
                   orientation="vertical"
-                  className="h-6 bg-adam-neutral-700"
+                  className="bg-adam-neutral-700 h-6"
                 />
                 <Button
                   variant="outline"
@@ -823,7 +853,7 @@ function AssistantBubble({
                     onClick={() => navigator.clipboard.writeText(copyText)}
                     aria-label="Copy"
                   >
-                    <Copy className="h-3 w-3 text-adam-neutral-100" />
+                    <Copy className="text-adam-neutral-100 h-3 w-3" />
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent>Copy</TooltipContent>
@@ -841,7 +871,7 @@ function AssistantBubble({
                     className="h-6 w-6 rounded-lg p-0"
                     aria-label="Restore this version"
                   >
-                    <History className="h-3 w-3 text-adam-neutral-100" />
+                    <History className="text-adam-neutral-100 h-3 w-3" />
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent>Restore</TooltipContent>
@@ -865,7 +895,7 @@ function AssistantBubble({
                       )}
                       aria-label="Retry"
                     >
-                      <RefreshCw className="h-3 w-3 text-adam-neutral-100" />
+                      <RefreshCw className="text-adam-neutral-100 h-3 w-3" />
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent>Retry</TooltipContent>
@@ -885,7 +915,7 @@ function AssistantBubble({
             )}
 
             {onSelectLeaf && message.siblings.length > 1 && (
-              <div className="flex h-6 items-center gap-0.5 rounded-lg border border-adam-neutral-700 bg-adam-bg-secondary-dark">
+              <div className="border-adam-neutral-700 bg-adam-bg-secondary-dark flex h-6 items-center gap-0.5 rounded-lg border">
                 <BranchNavigation
                   branchCount={message.siblings.length}
                   branchIndex={branchIndex}
@@ -934,7 +964,7 @@ function RetryModelDropdown({
           variant="outline"
           disabled={disabled}
           className={cn(
-            'h-6 w-fit gap-1 rounded-lg rounded-l-none px-2 text-xs text-adam-text-primary',
+            'text-adam-text-primary h-6 w-fit gap-1 rounded-lg rounded-l-none px-2 text-xs',
             isOpen && 'bg-adam-neutral-800',
           )}
           aria-label="Retry with another model"
@@ -950,12 +980,12 @@ function RetryModelDropdown({
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
-        className="w-72 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-lg border border-adam-neutral-700 bg-adam-neutral-800 p-1 [max-height:min(300px,var(--radix-dropdown-menu-content-available-height))]"
+        className="border-adam-neutral-700 bg-adam-neutral-800 max-h-[min(300px,var(--radix-dropdown-menu-content-available-height))] w-72 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-lg border p-1"
       >
         {modelOptions.map((option) => (
           <DropdownMenuItem
             key={option.id}
-            className="cursor-pointer rounded-md bg-adam-neutral-800 px-2 py-2 text-xs text-adam-text-primary hover:bg-adam-neutral-700 focus:bg-adam-bg-secondary-dark"
+            className="bg-adam-neutral-800 text-adam-text-primary hover:bg-adam-neutral-700 focus:bg-adam-bg-secondary-dark cursor-pointer rounded-md px-2 py-2 text-xs"
             onClick={() => {
               onRetry(option.id);
               setIsOpen(false);
@@ -964,7 +994,7 @@ function RetryModelDropdown({
             <div className="flex w-full items-start gap-2.5">
               <ProviderLogo
                 provider={option.provider}
-                className="mt-px h-3.5 w-3.5 text-adam-text-primary"
+                className="text-adam-text-primary mt-px h-3.5 w-3.5"
               />
               <div className="min-w-0 flex-1">
                 <span className="font-medium">{option.name}</span>
@@ -1004,22 +1034,22 @@ function BranchNavigation({
         variant="ghost"
         size="icon"
         disabled={branchIndex === 0 || isLoading}
-        className="h-6 w-6 rounded-sm p-0 hover:bg-adam-neutral-800"
+        className="hover:bg-adam-neutral-800 h-6 w-6 rounded-sm p-0"
         onClick={onPrev}
       >
-        <ChevronLeft className="h-3 w-3 p-0 text-adam-neutral-100" />
+        <ChevronLeft className="text-adam-neutral-100 h-3 w-3 p-0" />
       </Button>
-      <span className="text-xs text-adam-neutral-300">
+      <span className="text-adam-neutral-300 text-xs">
         {branchIndex + 1}/{branchCount}
       </span>
       <Button
         variant="ghost"
         size="icon"
         disabled={branchIndex === branchCount - 1 || isLoading}
-        className="h-6 w-6 rounded-sm p-0 hover:bg-adam-neutral-800"
+        className="hover:bg-adam-neutral-800 h-6 w-6 rounded-sm p-0"
         onClick={onNext}
       >
-        <ChevronRight className="h-3 w-3 p-0 text-adam-neutral-100" />
+        <ChevronRight className="text-adam-neutral-100 h-3 w-3 p-0" />
       </Button>
     </>
   );
@@ -1053,14 +1083,14 @@ function ToolBlock({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="group min-w-0 max-w-full overflow-hidden rounded-lg border border-adam-neutral-700 bg-adam-neutral-900 text-sm text-adam-text-primary">
+    <div className="group border-adam-neutral-700 bg-adam-neutral-900 text-adam-text-primary max-w-full min-w-0 overflow-hidden rounded-lg border text-sm">
       {previewBody ? (
-        <div className="min-w-0 max-w-full overflow-hidden">{previewBody}</div>
+        <div className="max-w-full min-w-0 overflow-hidden">{previewBody}</div>
       ) : null}
       <div
         className={cn(
-          'flex w-full items-stretch hover:bg-adam-neutral-800',
-          previewBody && 'border-t border-adam-neutral-700',
+          'hover:bg-adam-neutral-800 flex w-full items-stretch',
+          previewBody && 'border-adam-neutral-700 border-t',
         )}
       >
         <button
@@ -1098,7 +1128,7 @@ function ToolBlock({
         ) : null}
       </div>
       {expanded && children ? (
-        <div className="min-w-0 max-w-full overflow-hidden border-t border-adam-neutral-700">
+        <div className="border-adam-neutral-700 max-w-full min-w-0 overflow-hidden border-t">
           {children}
         </div>
       ) : null}
@@ -1187,6 +1217,93 @@ function MeshToolBlock({
   );
 }
 
+function InspectionEvidencePanel({
+  toolCallId,
+  imageAttached,
+  outputMessage,
+}: {
+  toolCallId: string;
+  imageAttached: boolean;
+  outputMessage?: string;
+}) {
+  const { conversation } = useConversation();
+  const { user } = useAuth();
+  const [expanded, setExpanded] = useState(false);
+  const { data, isPending, isError } = useInspectionPreview({
+    toolCallId,
+    conversationId: conversation.id,
+    ownerId: conversation.user_id,
+    enabled: expanded && imageAttached,
+  });
+  // Only display a privately uploaded inspection sheet to its authenticated owner.
+  if (!user || user.id !== conversation.user_id) return null;
+  const extents =
+    outputMessage?.match(
+      /Actual exported STL bounds X x Y x Z = [0-9. x]+ mm; triangles = [0-9]+\./,
+    )?.[0] ?? null;
+  const statuses = [
+    'GEOMETRY_MISMATCH',
+    'OVERALL_SIZE_MATCH',
+    'GEOMETRY_NOT_VERIFIED',
+    'HOLE_CENTERLINE_OBSTRUCTED',
+    'HOLE_CENTERLINE_CLEAR',
+    'HOLE_CENTERLINE_NOT_VERIFIED',
+  ].filter((status) => outputMessage?.includes(status));
+
+  return (
+    <div className="border-adam-neutral-700 border-t p-3">
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((current) => !current)}
+        className="text-adam-text-primary hover:text-adam-blue focus-visible:outline-adam-blue flex w-full items-center justify-between gap-2 rounded-md text-left text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
+      >
+        <span>
+          {imageAttached
+            ? 'Visa CAD-granskning – 7 vyer'
+            : 'CAD-granskning – bild saknas'}
+        </span>
+        {expanded ? (
+          <ChevronUp className="h-4 w-4" />
+        ) : (
+          <ChevronDown className="h-4 w-4" />
+        )}
+      </button>
+      {expanded && (
+        <div className="text-adam-text-secondary mt-3 space-y-2 text-xs">
+          {!imageAttached ? (
+            <p role="status">
+              Sjubildersbilden kunde inte sparas. Tillgängliga geometriska
+              mätningar visas nedan, men den visuella granskningen är inte
+              verifierad.
+            </p>
+          ) : data ? (
+            <img
+              src={data}
+              alt="OpenSCAD-granskningsbild med isometrisk vy, fram-, bak-, vänster-, höger-, topp- och bottenvy"
+              className="border-adam-neutral-700 h-auto w-full rounded-md border object-contain"
+            />
+          ) : isPending ? (
+            <ActivityIndicator label="Läser granskningsbild" size="sm" />
+          ) : isError ? (
+            <p role="status">Granskningsbilden kunde inte hämtas.</p>
+          ) : null}
+          {extents && <p className="wrap-break-word">{extents}</p>}
+          {statuses.length > 0 && (
+            <p>Geometrisk kontroll: {statuses.join(', ')}</p>
+          )}
+          <p>
+            Bilden är ett granskningsunderlag. Mått- och hålkontroller
+            verifierar endast de egenskaper som uttryckligen mäts. AI:ns
+            slutliga svar ska redovisa varför modellen bedöms klar och vad som
+            återstår att verifiera.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ParametricImagePreview({
   toolCallId,
   project,
@@ -1214,14 +1331,14 @@ function ParametricImagePreview({
       const { stl, off } = await previewScadColoredViaToolWorker(project);
       if (off) {
         const colored = await generateColoredPreview(off);
-        if (colored) return dataUrlToBlob(colored);
+        if (colored) return pngDataUrlToBlob(colored);
       }
-      return dataUrlToBlob(await generatePreview(stl, 'stl'));
+      return pngDataUrlToBlob(await generatePreview(stl, 'stl'));
     },
   });
   if (thumbnailUrl) {
     return (
-      <div className="relative aspect-square w-full bg-adam-neutral-950">
+      <div className="bg-adam-neutral-950 relative aspect-square w-full">
         <img
           src={thumbnailUrl}
           alt=""
@@ -1233,7 +1350,7 @@ function ParametricImagePreview({
   }
   if (isPending) {
     return (
-      <div className="relative flex aspect-square w-full items-center justify-center bg-adam-neutral-950">
+      <div className="bg-adam-neutral-950 relative flex aspect-square w-full items-center justify-center">
         <ActivityIndicator
           label="Rendering preview"
           dotClassName="bg-adam-neutral-500"
@@ -1242,11 +1359,6 @@ function ParametricImagePreview({
     );
   }
   return null;
-}
-
-async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
-  const response = await fetch(dataUrl);
-  return response.blob();
 }
 
 function MeshContextChip({
@@ -1260,15 +1372,15 @@ function MeshContextChip({
 }) {
   const label = filename ?? `mesh ${meshId.slice(0, 6)}`;
   return (
-    <div className="flex items-center gap-2 overflow-hidden rounded-lg border border-adam-neutral-700 bg-adam-neutral-900 p-1.5">
+    <div className="border-adam-neutral-700 bg-adam-neutral-900 flex items-center gap-2 overflow-hidden rounded-lg border p-1.5">
       <div className="h-12 w-12 shrink-0 overflow-hidden rounded-md">
         <MeshImagePreview meshId={meshId} />
       </div>
       <div className="flex min-w-0 flex-col">
-        <span className="truncate text-xs font-medium text-adam-text-primary">
+        <span className="text-adam-text-primary truncate text-xs font-medium">
           {label}
         </span>
-        <span className="text-xs text-adam-text-secondary">
+        <span className="text-adam-text-secondary text-xs">
           {fileType.toUpperCase()}
         </span>
       </div>

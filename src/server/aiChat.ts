@@ -1,5 +1,13 @@
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
-import { chatTools, type AppUIMessage, type AppTools } from '@shared/chatAi';
+import {
+  answerUserSchema,
+  createMeshInputSchema,
+  createMeshOutputSchema,
+  parametricArtifactSchema,
+  parametricCompileOutputSchema,
+  type AppUIMessage,
+  type AppTools,
+} from '@shared/chatAi';
 import {
   resolveActiveBrepAiSource,
   type BrepAiSourceRevision,
@@ -37,7 +45,9 @@ import {
   smoothStream,
   stepCountIs,
   streamText,
+  tool,
   type LanguageModel,
+  type ToolSet,
 } from 'ai';
 import type { ProviderOptions } from '@ai-sdk/provider-utils';
 import imageType from 'image-type';
@@ -71,10 +81,19 @@ import {
   isCliAgentModel,
   selectChatTransport,
 } from './cliAgents';
+import { acpCodingAgentChatModel } from './acpCodingAgentChatModel';
+import {
+  experimentalAcpCodingAgentsEnabled,
+  shouldForceNativeBuildToolChoice,
+  shouldUseExperimentalAcpCodingAgents,
+} from './acpExperiment';
+import type { ConversationContextMessage } from './acpProductIntegrationBridge';
 import { getAnonSupabaseClient } from './supabaseClient';
 import { resolveConversationSystemPrompt } from './promptProfiles';
 import { resolveCreativeAgentModel } from './creativeAgentModel';
 import { createUserAiRuntimeContext } from './aiInstructionRuntime';
+import { cadKnowledgeContext } from './openScadKnowledge';
+import { retainPostBuildAssistantText } from '../lib/cadChatTextVisibility';
 import { beginActiveGeneration } from './activeGeneration';
 import {
   AiGenerationRunLifecycle,
@@ -82,7 +101,10 @@ import {
 } from './aiGenerationRunLifecycle';
 import { cancelConversationGeneration } from './generationCancellation';
 import { generationRunKindForConversation } from './generationRunPersistence';
-import { resolveAiTurnProvenance } from './aiTurnProvenance';
+import {
+  resolveAiTurnProvenance,
+  type AiTurnProvenance,
+} from './aiTurnProvenance';
 import { modelSupportsDirectVision, withVisionFallback } from './vision';
 import {
   buildAiContextDiagnostics,
@@ -112,6 +134,7 @@ type ChatBody = {
   model: Model;
   agentModel?: Model;
   thinking?: boolean;
+  acpReasoningEffort?: 'low' | 'medium' | 'high';
   openCodeExecutionMode?: 'cli' | 'streaming';
 };
 
@@ -131,6 +154,10 @@ function isChatBody(value: unknown): value is ChatBody {
     typeof value.model === 'string' &&
     (value.agentModel == null || typeof value.agentModel === 'string') &&
     (value.thinking == null || typeof value.thinking === 'boolean') &&
+    (value.acpReasoningEffort == null ||
+      value.acpReasoningEffort === 'low' ||
+      value.acpReasoningEffort === 'medium' ||
+      value.acpReasoningEffort === 'high') &&
     (value.openCodeExecutionMode == null ||
       value.openCodeExecutionMode === 'cli' ||
       value.openCodeExecutionMode === 'streaming')
@@ -290,6 +317,40 @@ type BranchMessageRow = Pick<
   'id' | 'role' | 'parts' | 'metadata' | 'parent_message_id'
 >;
 
+function acpAgentIdentity(modelId: string): {
+  agentKind: 'opencode' | 'codex';
+  actualModel: Model;
+} {
+  const match = /^agent\/(opencode|codex)\/(.+)$/.exec(modelId);
+  if (!match) {
+    throw new Error(`Unsupported ACP coding-agent model ${modelId}`);
+  }
+  return {
+    agentKind: match[1] as 'opencode' | 'codex',
+    actualModel: match[2] as Model,
+  };
+}
+
+export function acpConversationHistory(
+  messages: AppUIMessage[],
+  currentMessageId: string,
+): ConversationContextMessage[] {
+  return messages.flatMap((message) => {
+    if (
+      message.id === currentMessageId ||
+      (message.role !== 'user' && message.role !== 'assistant')
+    ) {
+      return [];
+    }
+    const content = message.parts
+      .filter((part) => part.type === 'text')
+      .map((part) => part.text.trim())
+      .filter(Boolean)
+      .join('\n');
+    return content ? [{ id: message.id, role: message.role, content }] : [];
+  });
+}
+
 function finalizeStreamingParts(
   parts: AppUIMessage['parts'],
 ): AppUIMessage['parts'] {
@@ -311,19 +372,6 @@ function finalizeStreamingParts(
     }
     return part;
   });
-}
-
-function dropTextFromParametricBuildMessage(
-  parts: AppUIMessage['parts'],
-): AppUIMessage['parts'] {
-  const hasBuild = parts.some(
-    (part) =>
-      part.type === 'tool-build_parametric_model' ||
-      part.type === 'tool-build_brep_project',
-  );
-  if (!hasBuild) return parts;
-
-  return parts.filter((part) => part.type !== 'text') as AppUIMessage['parts'];
 }
 
 function messageRowToUIMessage(
@@ -438,9 +486,10 @@ function creativeTools({
   description: string;
 }) {
   return {
-    create_mesh: {
-      ...chatTools.create_mesh,
+    create_mesh: tool({
       description,
+      inputSchema: createMeshInputSchema,
+      outputSchema: createMeshOutputSchema,
       execute: async (input: AppTools['create_mesh']['input']) => {
         const response = await handleMeshRequest(
           new Request(new URL('/api/mesh', req.url), {
@@ -477,7 +526,7 @@ function creativeTools({
 
         return { id: data.id, fileType: data.fileType };
       },
-    },
+    }),
   };
 }
 
@@ -528,16 +577,11 @@ function parametricTools({
   inspectionOutputTemplate: string;
 }) {
   return {
-    build_parametric_model: {
-      ...chatTools.build_parametric_model,
+    build_parametric_model: tool({
       description: buildDescription,
-      async toModelOutput({
-        toolCallId,
-        output,
-      }: {
-        toolCallId: string;
-        output: AppTools['build_parametric_model']['output'];
-      }) {
+      inputSchema: parametricArtifactSchema,
+      outputSchema: parametricCompileOutputSchema,
+      async toModelOutput({ toolCallId, output }) {
         const downloaded = await downloadAsBase64(
           supabaseClient,
           'images',
@@ -558,8 +602,8 @@ function parametricTools({
             value: [
               { type: 'text' as const, text },
               {
-                type: 'image-data' as const,
-                data: downloaded.base64,
+                type: 'file' as const,
+                data: { type: 'data' as const, data: downloaded.base64 },
                 mediaType: downloaded.mediaType,
               },
             ],
@@ -568,11 +612,12 @@ function parametricTools({
 
         return { type: 'text' as const, value: text };
       },
-    },
-    answer_user: {
-      ...chatTools.answer_user,
+    }),
+    answer_user: tool({
       description: answerDescription,
-    },
+      inputSchema: answerUserSchema,
+      outputSchema: answerUserSchema,
+    }),
   };
 }
 
@@ -834,6 +879,19 @@ export async function handleAiChatRequest(req: Request) {
     }
   }
 
+  if (conversation.type === 'parametric' && !activeBrepSource) {
+    const latestUser = [...branchMessages]
+      .reverse()
+      .find((message) => message.role === 'user');
+    const requestText =
+      latestUser?.parts
+        .filter((part) => part.type === 'text')
+        .map((part) => part.text)
+        .join('\n') ?? '';
+    const knowledge = cadKnowledgeContext(requestText);
+    if (knowledge) resolvedSystemPrompt += '\n\n' + knowledge;
+  }
+
   const systemPromptBeforeBrepContext = resolvedSystemPrompt;
   resolvedSystemPrompt = withBrepProjectSystemContext({
     systemPrompt: resolvedSystemPrompt,
@@ -852,7 +910,7 @@ export async function handleAiChatRequest(req: Request) {
     }>
   >();
 
-  const tools =
+  const tools: ToolSet =
     conversation.type === 'creative'
       ? creativeTools({
           conversation,
@@ -1107,16 +1165,32 @@ export async function handleAiChatRequest(req: Request) {
       400,
     );
   }
-  const turnProvenance = resolveAiTurnProvenance({
-    actualModelId,
-    transport,
-    executionMode,
+  const useExperimentalAcpCodingAgents = shouldUseExperimentalAcpCodingAgents({
+    enabled: experimentalAcpCodingAgentsEnabled(),
+    transport: aiRuntime.string('transport.codingAgentTransport'),
+    conversationType: conversation.type,
+    modelId: actualModelId,
   });
-  const turnMetadata: AppUIMessage['metadata'] = {
-    model: rawBody.model,
-    ...(conversation.type === 'creative' ? { agentModel: actualModelId } : {}),
-    ...turnProvenance,
-  };
+  const effectiveTransportKind = useExperimentalAcpCodingAgents
+    ? 'acp'
+    : transport.kind;
+  let turnProvenance: AiTurnProvenance;
+  if (useExperimentalAcpCodingAgents) {
+    const identity = acpAgentIdentity(actualModelId);
+    turnProvenance = {
+      actualModel: identity.actualModel,
+      transportKind: 'acp',
+      agentKind: identity.agentKind,
+      turnId: leafMessageId,
+    };
+  } else {
+    turnProvenance = resolveAiTurnProvenance({
+      actualModelId,
+      transport,
+      executionMode,
+    });
+  }
+
   let generationRun: AiGenerationRunLifecycle;
   try {
     generationRun = await AiGenerationRunLifecycle.create({
@@ -1129,6 +1203,12 @@ export async function handleAiChatRequest(req: Request) {
       ),
       requestedModelId: baseLogContext.requestedModelId,
     });
+    if (useExperimentalAcpCodingAgents) {
+      turnProvenance = {
+        ...turnProvenance,
+        generationRunId: generationRun.id,
+      };
+    }
     await generationRun.dispatched(turnProvenance);
   } catch (error) {
     logError(error, {
@@ -1147,20 +1227,61 @@ export async function handleAiChatRequest(req: Request) {
     );
   }
 
+  let turnMetadata: AppUIMessage['metadata'] = {
+    model: rawBody.model,
+    ...(conversation.type === 'creative' ? { agentModel: actualModelId } : {}),
+    ...turnProvenance,
+  };
+
   console.info('transport', {
     modelId: actualModelId,
     executionMode,
-    transportKind: transport.kind,
-    ...(transport.kind === 'streaming-opencode' && {
-      underlyingModelId: transport.underlyingModelId,
-    }),
+    transportKind: effectiveTransportKind,
+    ...(transport.kind === 'streaming-opencode' &&
+    !useExperimentalAcpCodingAgents
+      ? { underlyingModelId: transport.underlyingModelId }
+      : {}),
   });
 
   let chatLanguageModel: LanguageModel;
   let chatProviderOptions: ProviderOptions | undefined;
   let customSupportsVision: boolean | undefined;
   try {
-    if (transport.kind === 'streaming-opencode') {
+    if (useExperimentalAcpCodingAgents) {
+      chatLanguageModel = acpCodingAgentChatModel(actualModelId, {
+        userId: user.id,
+        conversationId: conversation.id,
+        generationRunId: generationRun.id,
+        turnId: leafMessageId,
+        history: acpConversationHistory(branchMessages, leafMessageId),
+        transportInstruction: actualModelId.startsWith('agent/codex/')
+          ? activeBrepSource
+            ? codexBrepTransportInstruction
+            : codexTransportInstruction
+          : activeBrepSource
+            ? openCodeBrepTransportInstruction
+            : openCodeTransportInstruction,
+        timeoutMs: cliTimeoutMs,
+        ...(rawBody.thinking !== undefined
+          ? { thinking: rawBody.thinking }
+          : {}),
+        ...(rawBody.acpReasoningEffort
+          ? { reasoningEffort: rawBody.acpReasoningEffort }
+          : {}),
+        authoritativeAssets: activeBrepSource
+          ? []
+          : authoritativeOpenScadAssets,
+        sourceKind: activeBrepSource ? 'brep' : 'openscad',
+        currentBrepProject: activeBrepSource?.project,
+        onProvenance: (provenance) => {
+          turnMetadata = {
+            ...turnMetadata,
+            ...provenance,
+          };
+        },
+      });
+      chatProviderOptions = undefined;
+    } else if (transport.kind === 'streaming-opencode') {
       chatLanguageModel = streamingOpencodeChatModel(
         transport.underlyingModelId,
         conversation.id,
@@ -1254,7 +1375,7 @@ export async function handleAiChatRequest(req: Request) {
 
   const directVision = modelSupportsDirectVision(
     actualModelId,
-    transport.kind,
+    effectiveTransportKind,
     customSupportsVision,
   );
   if (!directVision) {
@@ -1262,7 +1383,7 @@ export async function handleAiChatRequest(req: Request) {
   }
   console.info('vision routing', {
     modelId: actualModelId,
-    transportKind: transport.kind,
+    transportKind: effectiveTransportKind,
     directVision,
     fallbackConfiguredByAiSettings: !directVision,
   });
@@ -1272,9 +1393,13 @@ export async function handleAiChatRequest(req: Request) {
     thinking: thinkingEnabled,
   };
 
-  const streamingOpenCode = transport.kind === 'streaming-opencode';
-  const forceBuildToolChoice =
-    !streamingOpenCode && supportsForcedToolChoice(actualModelId);
+  const streamingOpenCode =
+    !useExperimentalAcpCodingAgents && transport.kind === 'streaming-opencode';
+  const forceBuildToolChoice = shouldForceNativeBuildToolChoice({
+    useExperimentalAcpCodingAgents,
+    streamingOpenCode,
+    supportsForcedToolChoice: supportsForcedToolChoice(actualModelId),
+  });
   const usingAutoToolChoiceFallback =
     conversation.type === 'parametric' &&
     leafRole === 'user' &&
@@ -1321,7 +1446,7 @@ export async function handleAiChatRequest(req: Request) {
   });
   console.info('ai context diagnostics', {
     modelId: actualModelId,
-    transportKind: transport.kind,
+    transportKind: effectiveTransportKind,
     modelBudgetSource: modelBudgetMetadata.source,
     ...contextDiagnostics,
     hardBudget: requestHardBudget,
@@ -1448,7 +1573,7 @@ export async function handleAiChatRequest(req: Request) {
       const policy = stepPolicyByNumber.get(stepNumber);
       console.info('ai step started', {
         modelId: actualModelId,
-        transportKind: transport.kind,
+        transportKind: effectiveTransportKind,
         stepNumber: stepNumber + 1,
         totalElapsedMs: startedAt - generationStartedAt,
         activeTools: policy?.activeTools ?? Object.keys(tools),
@@ -1482,7 +1607,7 @@ export async function handleAiChatRequest(req: Request) {
         (usage.totalTokens ?? 0) > 0;
       console.info('ai step diagnostics', {
         modelId: actualModelId,
-        transportKind: transport.kind,
+        transportKind: effectiveTransportKind,
         stepNumber: stepNumber + 1,
         stepDurationMs:
           finishedAt - (stepStartedAt.get(stepNumber) ?? generationStartedAt),
@@ -1596,7 +1721,7 @@ export async function handleAiChatRequest(req: Request) {
         .sort((left, right) => left - right);
       console.info('ai context actual usage', {
         modelId: actualModelId,
-        transportKind: transport.kind,
+        transportKind: effectiveTransportKind,
         stepCount: steps.length,
         providerUsageRequested: actualModelId.startsWith('local/'),
         providerUsageAvailable: usageAvailable,
@@ -1700,7 +1825,7 @@ export async function handleAiChatRequest(req: Request) {
 
             const baseFinalizedParts =
               conversation.type === 'parametric'
-                ? dropTextFromParametricBuildMessage(
+                ? retainPostBuildAssistantText(
                     finalizeStreamingParts(responseMessage.parts),
                   )
                 : finalizeStreamingParts(responseMessage.parts);

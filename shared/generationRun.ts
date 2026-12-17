@@ -28,10 +28,7 @@ export type GenerationRunPhase = (typeof GENERATION_RUN_PHASES)[number];
 export type GenerationRunKind = 'parametric' | 'brep' | 'creative';
 
 export type GenerationRunTransportKind =
-  | 'direct'
-  | 'opencode'
-  | 'codex'
-  | 'cli-agent';
+  'direct' | 'opencode' | 'codex' | 'cli-agent' | 'acp';
 
 export type GenerationRunExecutionMode = 'cli' | 'streaming';
 
@@ -213,7 +210,8 @@ export function applyGenerationRunTransition(
   }
 
   assertIsoTimestamp(transition.updatedAt, 'updatedAt');
-  if (transition.startedAt) assertIsoTimestamp(transition.startedAt, 'startedAt');
+  if (transition.startedAt)
+    assertIsoTimestamp(transition.startedAt, 'startedAt');
   if (transition.completedAt)
     assertIsoTimestamp(transition.completedAt, 'completedAt');
 
@@ -294,9 +292,7 @@ export function applyGenerationRunTransition(
   };
 }
 
-export function isGenerationRunTerminal(
-  status: GenerationRunStatus,
-): boolean {
+export function isGenerationRunTerminal(status: GenerationRunStatus): boolean {
   return terminalStatuses.has(status);
 }
 

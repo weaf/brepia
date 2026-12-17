@@ -1,3 +1,15 @@
+import {
+  THREE_MF_EXPORT_FORMATS,
+  downloadFormatLabel,
+  type ThreeMfExporter,
+  type ThreeMfFormat,
+} from '@/lib/openScadExportFormats';
+import {
+  threeMfExportNotice,
+  threeMfFilenameExtension,
+} from '@/utils/openScadThreeMfExport';
+import { downloadFile, generateDownloadFilename } from '@/utils/downloadUtils';
+import type { ReactNode } from 'react';
 import { Download, ChevronUp } from 'lucide-react';
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
@@ -26,21 +38,27 @@ import { exportStep } from '@/services/stepExport';
 import { ActivityIndicator } from '@/components/brand';
 
 interface ParameterSheetContentProps {
+  renderSavedVariants?: (flush: () => void) => ReactNode;
+  disabled?: boolean;
   parameters: Parameter[];
   onParameterChange: (parameters: Parameter[]) => void;
   currentOutput?: Blob;
+  threeMfExporter?: ThreeMfExporter | null;
   dxfExporter?: DxfExporter | null;
   project?: OpenScadProject;
   code?: string;
 }
 
-type DownloadFormat = 'stl' | 'scad' | 'dxf' | 'step';
+type DownloadFormat = 'stl' | 'scad' | 'dxf' | 'step' | ThreeMfFormat;
 
 export function ParameterSheetContent({
   parameters,
+  renderSavedVariants,
+  disabled,
   onParameterChange,
   currentOutput,
   dxfExporter,
+  threeMfExporter,
   project,
   code,
 }: ParameterSheetContentProps) {
@@ -77,6 +95,14 @@ export function ParameterSheetContent({
       }
     };
   }, []);
+
+  const flushParameters = () => {
+    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    if (pendingParametersRef.current) {
+      onParameterChange(pendingParametersRef.current);
+      pendingParametersRef.current = null;
+    }
+  };
 
   const debouncedSubmit = useCallback(
     (params: Parameter[]) => {
@@ -195,13 +221,46 @@ export function ParameterSheetContent({
     }
   };
 
+  const handleDownloadThreeMf = async (format: ThreeMfFormat) => {
+    if (!threeMfExporter) return;
+    try {
+      setIsExporting(true);
+      const output = await threeMfExporter(format);
+      const description = threeMfExportNotice(output, format);
+      const suffix = threeMfFilenameExtension(output, format);
+      downloadFile({
+        content: output,
+        filename: generateDownloadFilename({ extension: suffix }),
+        mimeType: 'model/3mf',
+      });
+      toast({ title: '3MF exported', description });
+    } catch (error) {
+      toast({
+        title: '3MF export failed',
+        description:
+          error instanceof Error
+            ? error.message
+            : 'Brepia could not export this model as 3MF.',
+        variant: 'destructive',
+      });
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   const downloadHandlers: Record<DownloadFormat, () => void | Promise<void>> = {
+    '3mf': () => handleDownloadThreeMf('3mf'),
+    orca3mf: () => handleDownloadThreeMf('orca3mf'),
+    orcaparts3mf: () => handleDownloadThreeMf('orcaparts3mf'),
     stl: handleDownloadSTL,
     scad: handleDownloadOpenSCAD,
     dxf: handleDownloadDXF,
     step: handleDownloadSTEP,
   };
   const formatAvailable: Record<DownloadFormat, boolean> = {
+    '3mf': !!threeMfExporter && !isExporting && !disabled,
+    orca3mf: !!threeMfExporter && !isExporting && !disabled,
+    orcaparts3mf: !!threeMfExporter && !isExporting && !disabled,
     stl: !!currentOutput,
     scad: !!code,
     dxf: !!dxfExporter && !isExporting,
@@ -211,13 +270,17 @@ export function ParameterSheetContent({
   const handleDownload = async () => {
     await downloadHandlers[selectedFormat]();
   };
-  const isDownloadDisabled = !formatAvailable[selectedFormat];
+  const isDownloadDisabled = isExporting || !formatAvailable[selectedFormat];
   const isAnyFormatAvailable = Object.values(formatAvailable).some(Boolean);
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col">
       <ScrollArea className="min-h-0 w-full flex-1 px-4">
-        <div className="flex flex-col gap-6 pb-4 pt-2">
+        {renderSavedVariants?.(flushParameters)}
+        <fieldset
+          disabled={disabled}
+          className="flex min-w-0 flex-col gap-6 pt-2 pb-4"
+        >
           {parameters.map((param) => (
             <ParameterInput
               key={param.name}
@@ -225,78 +288,94 @@ export function ParameterSheetContent({
               handleCommit={handleCommit}
             />
           ))}
-        </div>
+        </fieldset>
       </ScrollArea>
       <div className="flex w-full flex-col gap-4 p-4">
-        <div className="flex border-t border-adam-neutral-700 pt-2">
+        <div className="border-adam-neutral-700 flex border-t pt-2">
           <Button
             onClick={handleDownload}
             disabled={isDownloadDisabled}
-            aria-label={`download ${selectedFormat.toUpperCase()} file`}
-            className="flex-1 rounded-r-none bg-adam-neutral-50 text-adam-neutral-800 hover:bg-adam-neutral-100 hover:text-adam-neutral-900"
+            aria-label={`download ${downloadFormatLabel(selectedFormat)} file`}
+            className="bg-adam-neutral-50 text-adam-neutral-800 hover:bg-adam-neutral-100 hover:text-adam-neutral-900 flex-1 rounded-r-none"
           >
             {isExporting ? (
               <ActivityIndicator
-                label={`Exporting ${selectedFormat.toUpperCase()}`}
+                label={`Exporting ${downloadFormatLabel(selectedFormat)}`}
                 size="sm"
                 dotClassName="mr-2 bg-adam-neutral-800"
               />
             ) : (
               <Download className="mr-2 h-4 w-4" />
             )}
-            {selectedFormat.toUpperCase()}
+            {downloadFormatLabel(selectedFormat)}
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
                 disabled={!isAnyFormatAvailable}
                 aria-label="select download format"
-                className="rounded-l-none border-l border-adam-neutral-300 bg-adam-neutral-50 px-2 text-adam-neutral-800 hover:bg-adam-neutral-100 hover:text-adam-neutral-900"
+                className="border-adam-neutral-300 bg-adam-neutral-50 text-adam-neutral-800 hover:bg-adam-neutral-100 hover:text-adam-neutral-900 rounded-l-none border-l px-2"
               >
                 <ChevronUp className="h-4 w-4" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
+            <DropdownMenuContent
+              align="end"
+              className="w-72 max-w-[calc(100vw-2rem)]"
+            >
               <DropdownMenuItem
                 onClick={() => setSelectedFormat('stl')}
                 disabled={!formatAvailable.stl}
-                className="grid cursor-pointer grid-cols-3 text-adam-text-primary"
+                className="text-adam-text-primary grid cursor-pointer grid-cols-3"
               >
                 <span className="text-sm">.STL</span>
-                <span className="col-span-2 text-xs text-adam-text-primary/60">
+                <span className="text-adam-text-primary/60 col-span-2 text-xs">
                   3D Printing
                 </span>
               </DropdownMenuItem>
               <DropdownMenuItem
                 onClick={() => setSelectedFormat('step')}
                 disabled={!formatAvailable.step}
-                className="grid cursor-pointer grid-cols-3 text-adam-text-primary"
+                className="text-adam-text-primary grid cursor-pointer grid-cols-3"
               >
                 <span className="text-sm">.STEP</span>
-                <span className="col-span-2 text-xs text-adam-text-primary/60">
+                <span className="text-adam-text-primary/60 col-span-2 text-xs">
                   3D CAD Exchange
                 </span>
               </DropdownMenuItem>
               <DropdownMenuItem
                 onClick={() => setSelectedFormat('scad')}
                 disabled={!formatAvailable.scad}
-                className="grid cursor-pointer grid-cols-3 text-adam-text-primary"
+                className="text-adam-text-primary grid cursor-pointer grid-cols-3"
               >
                 <span className="text-sm">.SCAD</span>
-                <span className="col-span-2 text-xs text-adam-text-primary/60">
+                <span className="text-adam-text-primary/60 col-span-2 text-xs">
                   OpenSCAD Code
                 </span>
               </DropdownMenuItem>
               <DropdownMenuItem
                 onClick={() => setSelectedFormat('dxf')}
                 disabled={!formatAvailable.dxf}
-                className="grid cursor-pointer grid-cols-3 text-adam-text-primary"
+                className="text-adam-text-primary grid cursor-pointer grid-cols-3"
               >
                 <span className="text-sm">.DXF</span>
-                <span className="col-span-2 text-xs text-adam-text-primary/60">
+                <span className="text-adam-text-primary/60 col-span-2 text-xs">
                   2D Projection to the (x,y) plane
                 </span>
               </DropdownMenuItem>
+              {THREE_MF_EXPORT_FORMATS.map((format) => (
+                <DropdownMenuItem
+                  key={format.id}
+                  onClick={() => setSelectedFormat(format.id)}
+                  disabled={!formatAvailable[format.id]}
+                  className="text-adam-text-primary flex cursor-pointer flex-col items-start gap-1"
+                >
+                  <span className="text-sm">{format.label}</span>
+                  <span className="text-adam-text-primary/60 text-xs whitespace-normal">
+                    {format.description}
+                  </span>
+                </DropdownMenuItem>
+              ))}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>

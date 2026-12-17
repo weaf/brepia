@@ -1,6 +1,7 @@
 import type {
   BrepNode,
   BrepParameterUnit,
+  BrepProfile,
   BrepProfileLoop,
   BrepProject,
   BrepScalar,
@@ -353,10 +354,40 @@ function appendProfileLoopScalars(
   }
 }
 
+function appendClosedCubicBezierScalars(
+  scalars: Array<{ value: BrepScalar; field: string }>,
+  profile: Extract<BrepProfile, { type: 'closedCubicBezier' }>,
+  field: string,
+): void {
+  scalars.push(
+    { value: profile.start.u, field: `${field}.start.u` },
+    { value: profile.start.v, field: `${field}.start.v` },
+  );
+  profile.segments.forEach((segment, index) => {
+    for (const pointName of ['control1', 'control2', 'end'] as const) {
+      const point = segment[pointName];
+      scalars.push(
+        {
+          value: point.u,
+          field: `${field}.segments[${index}].${pointName}.u`,
+        },
+        {
+          value: point.v,
+          field: `${field}.segments[${index}].${pointName}.v`,
+        },
+      );
+    }
+  });
+}
+
 function appendProfileScalars(
   scalars: Array<{ value: BrepScalar; field: string }>,
   node: Extract<BrepNode, { type: 'extrude' | 'revolve' }>,
 ): void {
+  if (node.profile.type === 'closedCubicBezier') {
+    appendClosedCubicBezierScalars(scalars, node.profile, `${node.id}.profile`);
+    return;
+  }
   appendProfileLoopScalars(scalars, node.profile, `${node.id}.profile`);
   node.profile.holes?.forEach((hole, index) => {
     const field = `${node.id}.profile.holes[${index}]`;
@@ -421,6 +452,17 @@ function projectScalars(
             field: `${node.id}.path.secondLegLength`,
           },
           { value: node.path.bendRadius, field: `${node.id}.path.bendRadius` },
+        );
+        break;
+      case 'rectToRoundTransition':
+        scalars.push(
+          { value: node.inletWidth, field: `${node.id}.inletWidth` },
+          { value: node.inletHeight, field: `${node.id}.inletHeight` },
+          { value: node.outletDiameter, field: `${node.id}.outletDiameter` },
+          { value: node.wallThickness, field: `${node.id}.wallThickness` },
+          { value: node.length, field: `${node.id}.length` },
+          { value: node.outletOffsetX, field: `${node.id}.outletOffsetX` },
+          { value: node.outletOffsetY, field: `${node.id}.outletOffsetY` },
         );
         break;
       case 'transform':
@@ -510,6 +552,19 @@ export function brepNodeScalarParameterReferences(node: BrepNode): string[] {
   const appendProfile = (
     profileNode: Extract<BrepNode, { type: 'extrude' | 'revolve' }>,
   ): void => {
+    if (profileNode.profile.type === 'closedCubicBezier') {
+      const appendPoint = (point: { u: BrepScalar; v: BrepScalar }): void => {
+        append(point.u);
+        append(point.v);
+      };
+      appendPoint(profileNode.profile.start);
+      profileNode.profile.segments.forEach((segment) => {
+        appendPoint(segment.control1);
+        appendPoint(segment.control2);
+        appendPoint(segment.end);
+      });
+      return;
+    }
     appendLoop(profileNode.profile);
     profileNode.profile.holes?.forEach((hole) => {
       append(hole.offsetU);
@@ -539,6 +594,15 @@ export function brepNodeScalarParameterReferences(node: BrepNode): string[] {
       append(node.path.firstLegLength);
       append(node.path.secondLegLength);
       append(node.path.bendRadius);
+      break;
+    case 'rectToRoundTransition':
+      append(node.inletWidth);
+      append(node.inletHeight);
+      append(node.outletDiameter);
+      append(node.wallThickness);
+      append(node.length);
+      append(node.outletOffsetX);
+      append(node.outletOffsetY);
       break;
     case 'transform':
       appendVector(node.translate);

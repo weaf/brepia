@@ -80,7 +80,7 @@ export type CliAgentModel = {
   description: string;
   provider: 'OpenCode Agent' | 'Codex Agent';
   supportsTools: true;
-  supportsThinking: false;
+  supportsThinking: boolean;
   supportsVision: false;
 };
 
@@ -152,7 +152,7 @@ export function configuredCodexModels(): CliAgentModel[] {
         : 'Configured Codex CLI model',
     provider: 'Codex Agent',
     supportsTools: true,
-    supportsThinking: false,
+    supportsThinking: true,
     supportsVision: false,
   }));
 }
@@ -189,9 +189,14 @@ function runCli(
   cwd: string,
   timeoutMs: number,
   signal?: AbortSignal,
+  environment?: NodeJS.ProcessEnv,
 ): Promise<{ stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
-    const child = spawn(bin, args, { cwd, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(bin, args, {
+      cwd,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      ...(environment ? { env: environment } : {}),
+    });
     let stdout = '';
     let stderr = '';
     const fail = (error: Error) => {
@@ -226,6 +231,7 @@ function runCli(
 type ParsedCliOutput = {
   text: string;
   sessionId?: string;
+  stopReason?: string;
 };
 
 export function parseOpenCodeCliOutput(
@@ -234,13 +240,19 @@ export function parseOpenCodeCliOutput(
 ): ParsedCliOutput {
   let text = '';
   let sessionId: string | undefined;
+  let stopReason: string | undefined;
   for (const line of stdout.split('\n')) {
     try {
       const event = JSON.parse(line) as {
         type?: string;
         sessionID?: string;
         sessionId?: string;
-        part?: { type?: string; text?: string; sessionID?: string };
+        part?: {
+          type?: string;
+          text?: string;
+          sessionID?: string;
+          reason?: string;
+        };
       };
       const eventSessionId =
         typeof event.sessionID === 'string'
@@ -254,6 +266,12 @@ export function parseOpenCodeCliOutput(
       if (event.type === 'text' && event.part?.type === 'text') {
         text = event.part.text ?? text;
       }
+      if (
+        (event.type === 'step_finish' || event.part?.type === 'step-finish') &&
+        typeof event.part?.reason === 'string'
+      ) {
+        stopReason = event.part.reason;
+      }
     } catch {
       // OpenCode can write informational non-JSON lines; they are not output.
     }
@@ -264,7 +282,7 @@ export function parseOpenCodeCliOutput(
     if (stderrMatch) sessionId = stderrMatch[1];
   }
 
-  return { text, sessionId };
+  return { text, sessionId, ...(stopReason ? { stopReason } : {}) };
 }
 
 export function parseCodexCliOutput(stdout: string): ParsedCliOutput {
@@ -347,7 +365,7 @@ function parseArtifactInput(
   };
 }
 
-function currentArtifact(
+export function currentArtifact(
   prompt: LanguageModelV3Prompt,
 ): ParametricArtifactSnapshot | undefined {
   for (
@@ -608,6 +626,69 @@ export function buildCliAgentArgs(
     : ['exec', ...common];
 }
 
+export function buildOpenCodeCliEnvironmentOverlay(
+  model: string,
+  existingConfigContent?: string,
+): NodeJS.ProcessEnv {
+  if (!model.startsWith('llama-swap/qwen3.8-27b-')) return {};
+
+  const isRecord = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
+  let config: Record<string, unknown> = {};
+  if (existingConfigContent !== undefined) {
+    try {
+      const parsed: unknown = JSON.parse(existingConfigContent);
+      if (!isRecord(parsed)) return {};
+      config = parsed;
+    } catch {
+      // Do not overwrite unparseable user-managed OpenCode configuration.
+      return {};
+    }
+  }
+
+  const providers = config.provider;
+  if (providers !== undefined && !isRecord(providers)) return {};
+  const localProvider = (isRecord(providers) && providers['llama-swap']) || {};
+  if (!isRecord(localProvider)) return {};
+  const models = localProvider.models;
+  if (models !== undefined && !isRecord(models)) return {};
+  const modelId = model.slice('llama-swap/'.length);
+  const modelConfig = (isRecord(models) && models[modelId]) || {};
+  if (!isRecord(modelConfig)) return {};
+  const options = modelConfig.options ?? {};
+  if (!isRecord(options)) return {};
+  const template = options.chat_template_kwargs ?? {};
+  if (!isRecord(template)) return {};
+
+  // Limit the change to the selected Qwen model and this CLI child process.
+  // The OpenCode --thinking flag only affects display; it is not this setting.
+  return {
+    OPENCODE_CONFIG_CONTENT: JSON.stringify({
+      ...config,
+      provider: {
+        ...(isRecord(providers) ? providers : {}),
+        'llama-swap': {
+          ...localProvider,
+          models: {
+            ...(isRecord(models) ? models : {}),
+            [modelId]: {
+              ...modelConfig,
+              options: {
+                ...options,
+                chat_template_kwargs: {
+                  ...template,
+                  enable_thinking: false,
+                  preserve_thinking: false,
+                },
+              },
+            },
+          },
+        },
+      },
+    }),
+  };
+}
+
 export function buildCliAgentInstruction(
   _agent: AgentKind,
   prompt: string,
@@ -643,6 +724,16 @@ async function invokeAgent(
   const dir =
     agent === 'opencode' ? OPEN_CODE_WORKDIR : await ensureCliAgentWorkdir();
   const instruction = buildCliAgentInstruction(agent, prompt, sourceKind);
+  const overlay =
+    agent === 'opencode'
+      ? buildOpenCodeCliEnvironmentOverlay(
+          model,
+          process.env.OPENCODE_CONFIG_CONTENT,
+        )
+      : {};
+  const cliEnvironment = overlay.OPENCODE_CONFIG_CONTENT
+    ? { ...process.env, ...overlay }
+    : undefined;
 
   const runOnce = async (sessionId?: string, input = instruction) => {
     const cliResult = await runCli(
@@ -652,12 +743,18 @@ async function invokeAgent(
       dir,
       timeoutMs,
       signal,
+      cliEnvironment,
     );
     const parsed =
       agent === 'opencode'
         ? parseOpenCodeCliOutput(cliResult.stdout, cliResult.stderr)
         : parseCodexCliOutput(cliResult.stdout);
     if (!parsed.text) {
+      if (agent === 'opencode' && parsed.stopReason === 'length') {
+        throw new Error(
+          'opencode exhausted the output token limit (finish=length) before a final response',
+        );
+      }
       throw new Error(
         `${agent} returned no final response: ${cliResult.stderr.slice(0, 300)}`,
       );

@@ -7,6 +7,7 @@ import {
   validateBrepLinearPatternSpacingValues,
   validateBrepRectangularPatternSpacingValues,
   validateBrepRevolveProfileValues,
+  validateBrepRectToRoundTransitionValues,
   validateBrepSweepValues,
   type BrepNodeValueKind,
   type BrepProject,
@@ -363,6 +364,7 @@ export function normalizeBrepEvaluationRequest(
     validateBrepExtrudeProfileValues(project, parameterValues);
     validateBrepRevolveProfileValues(project, parameterValues);
     validateBrepSweepValues(project, parameterValues);
+    validateBrepRectToRoundTransitionValues(project, parameterValues);
   } catch (error) {
     if (error instanceof BrepScalarEvaluationError) {
       throw new BrepEvaluationRequestError(

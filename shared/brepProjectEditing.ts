@@ -9,6 +9,7 @@ import {
   type BrepProjectObjectDefinition,
   type BrepProjectObjectPointKind,
   type BrepProjectPlacement,
+  type BrepScalar,
   type BrepPublishedNumberParameter,
   type BrepVector3,
 } from './brepProject.ts';
@@ -22,6 +23,7 @@ export function brepNodeDependencies(node: BrepNode): string[] {
     case 'extrude':
     case 'revolve':
     case 'sweep':
+    case 'rectToRoundTransition':
       return [];
     case 'transform':
     case 'mirror':
@@ -148,6 +150,30 @@ function appendProfileParameterUsages(
   parameterId: string,
   nodeId: string,
 ): void {
+  if (profile.type === 'closedCubicBezier') {
+    const appendPoint = (
+      point: { u: BrepScalar; v: BrepScalar },
+      label: string,
+    ): void => {
+      if (brepScalarReferencesParameter(point.u, parameterId))
+        usages.push(`${label}.u`);
+      if (brepScalarReferencesParameter(point.v, parameterId))
+        usages.push(`${label}.v`);
+    };
+    appendPoint(profile.start, `${nodeId}.profile.start`);
+    profile.segments.forEach((segment, index) => {
+      appendPoint(
+        segment.control1,
+        `${nodeId}.profile.segments[${index}].control1`,
+      );
+      appendPoint(
+        segment.control2,
+        `${nodeId}.profile.segments[${index}].control2`,
+      );
+      appendPoint(segment.end, `${nodeId}.profile.segments[${index}].end`);
+    });
+    return;
+  }
   appendProfileLoopParameterUsages(
     usages,
     profile,
@@ -256,6 +282,21 @@ export function brepProjectParameterUsages(
           usages.push(`${node.id}.path.secondLegLength`);
         if (brepScalarReferencesParameter(node.path.bendRadius, parameterId))
           usages.push(`${node.id}.path.bendRadius`);
+        break;
+      case 'rectToRoundTransition':
+        for (const field of [
+          'inletWidth',
+          'inletHeight',
+          'outletDiameter',
+          'wallThickness',
+          'length',
+          'outletOffsetX',
+          'outletOffsetY',
+        ] as const) {
+          if (brepScalarReferencesParameter(node[field], parameterId)) {
+            usages.push(`${node.id}.${field}`);
+          }
+        }
         break;
       case 'transform':
         appendVectorParameterUsages(

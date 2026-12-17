@@ -1,5 +1,5 @@
 import { Chat } from '@ai-sdk/react';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { AppUIMessage } from '@shared/chatAi';
 import { persistedCompletionCoversLiveTurn } from './chatCompletionReconciliation';
 import {
@@ -13,6 +13,8 @@ const TOOL_CALL_COMMIT_RETRY_MS = 16;
 const TOOL_CALL_COMMIT_MAX_ATTEMPTS = 8;
 
 const chatCache = new Map<string, Chat<AppUIMessage>>();
+const pendingTurnIds = new Set<string>();
+const pendingTurnListeners = new Map<string, Set<() => void>>();
 type ReactChatInit = ConstructorParameters<typeof Chat<AppUIMessage>>[0];
 type ToolCallCallbackArg = Parameters<
   NonNullable<ReactChatInit['onToolCall']>
@@ -32,6 +34,51 @@ const callbackRefs = new Map<string, CallbackRefs>();
 const handledToolCallIds = new Map<string, Set<string>>();
 const scheduledToolCallIds = new Map<string, Set<string>>();
 const cachedTransports = new Map<string, ReactChatInit['transport']>();
+
+function notifyPendingTurnListeners(id: string) {
+  pendingTurnListeners.get(id)?.forEach((listener) => listener());
+}
+
+/** Mark a cached conversation as having a request in flight across navigation. */
+export function markCachedAiChatPending(id: string) {
+  if (pendingTurnIds.has(id)) return;
+  pendingTurnIds.add(id);
+  notifyPendingTurnListeners(id);
+}
+
+/** Release the in-memory handoff marker when the request settles. */
+export function clearCachedAiChatPending(id: string) {
+  if (!pendingTurnIds.delete(id)) return;
+  notifyPendingTurnListeners(id);
+}
+
+export function isCachedAiChatPending(id: string): boolean {
+  return pendingTurnIds.has(id);
+}
+
+export function subscribeCachedAiChatPending(
+  id: string,
+  listener: () => void,
+): () => void {
+  let listeners = pendingTurnListeners.get(id);
+  if (!listeners) {
+    listeners = new Set();
+    pendingTurnListeners.set(id, listeners);
+  }
+  listeners.add(listener);
+  return () => {
+    listeners?.delete(listener);
+    if (listeners?.size === 0) pendingTurnListeners.delete(id);
+  };
+}
+
+export function useCachedAiChatPending(id: string): boolean {
+  return useSyncExternalStore(
+    (listener) => subscribeCachedAiChatPending(id, listener),
+    () => isCachedAiChatPending(id),
+    () => false,
+  );
+}
 
 function refsFor(id: string): CallbackRefs {
   let refs = callbackRefs.get(id);

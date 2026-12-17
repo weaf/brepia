@@ -1,3 +1,5 @@
+import type { ThreeMfExporter } from '@/lib/openScadExportFormats';
+import { exportOpenScadThreeMf } from '@/utils/openScadThreeMfExport';
 import { useOpenSCAD } from '@/hooks/useOpenSCAD';
 import { useCallback, useEffect, useState, useContext, useRef } from 'react';
 import { ThreeScene } from '@/components/viewer/ThreeScene';
@@ -6,9 +8,19 @@ import { BufferGeometry, Group } from 'three';
 import { CircleAlert, Wrench } from 'lucide-react';
 import {
   buildColoredGroupFromOff,
+  buildColoredGroupFromPreparedOff,
   disposeColoredGroup,
 } from '@/utils/coloredOffMesh';
 import { Button } from '@/components/ui/button';
+import { parseColoredOff } from '@/utils/offParser';
+import {
+  prepareOffParts,
+  type PreparedOffPartsResult,
+} from '@/utils/preparedOffParts';
+import {
+  extractFeatureEdgeTopology,
+  type FeatureEdge,
+} from '@/lib/featureEdgeTopology';
 import { useConversation } from '@/contexts/ConversationContext';
 import { submitChatText } from '@/lib/chatSubmitBridge';
 import OpenSCADError from '@/lib/OpenSCADError';
@@ -19,6 +31,10 @@ import { MeshFilesContext } from '@/contexts/MeshFilesContext';
 import { createDXFProjectionCode } from '@/utils/dxfUtils';
 import { DxfExporter } from '@/utils/downloadUtils';
 import { OpenSCADFixModelPicker } from '@/components/viewer/OpenSCADFixModelPicker';
+import {
+  SourceMovePanel,
+  type SelectedSourceMove,
+} from '@/components/viewer/SourceMovePanel';
 import { ActivityIndicator } from '@/components/brand';
 import {
   getOpenScadEntrypoint,
@@ -50,7 +66,9 @@ interface OpenSCADPreviewProps {
   project: OpenScadProject | null;
   color: string;
   onOutputChange?: (output: Blob | undefined) => void;
+  onThreeMfExportChange?: (exporter: ThreeMfExporter | null) => void;
   onDxfExportChange?: (exporter: DxfExporter | null) => void;
+  onSaveFile?: (path: string, content: string) => Promise<void>;
   fixError?: (error: OpenSCADError) => void;
   isMobile?: boolean;
   backgroundColor?: string;
@@ -61,6 +79,8 @@ export function OpenSCADPreview({
   color,
   onOutputChange,
   onDxfExportChange,
+  onThreeMfExportChange,
+  onSaveFile,
   fixError,
   isMobile,
   backgroundColor,
@@ -68,6 +88,7 @@ export function OpenSCADPreview({
   const {
     compileProject,
     exportProject,
+    previewProjectColored,
     writeFile,
     isCompiling,
     output,
@@ -78,6 +99,13 @@ export function OpenSCADPreview({
   const { conversation } = useConversation();
   const [geometry, setGeometry] = useState<BufferGeometry | null>(null);
   const [coloredGroup, setColoredGroup] = useState<Group | null>(null);
+  const [partGroup, setPartGroup] = useState<Group | null>(null);
+  const [selectedSourceMove, setSelectedSourceMove] =
+    useState<SelectedSourceMove | null>(null);
+  const [partStatus, setPartStatus] = useState<
+    PreparedOffPartsResult['status'] | null
+  >(null);
+  const [featureEdges, setFeatureEdges] = useState<FeatureEdge[]>([]);
   // Use context directly to avoid throwing if provider is not mounted (e.g. VisualCard)
   const meshFilesCtx = useContext(MeshFilesContext);
   // Track which files we've written to avoid re-writing unchanged blobs
@@ -85,6 +113,7 @@ export function OpenSCADPreview({
   // Hold on to the last colored group so its meshes' GPU resources can be
   // released when a new compile replaces it (or the component unmounts).
   const mountedGroupRef = useRef<Group | null>(null);
+  const mountedPartGroupRef = useRef<Group | null>(null);
   // Same story for the STL-path BufferGeometry — every compile produces a
   // fresh one, and even when OFF wins the render the STL still parses, so
   // the previous geometry's VRAM must be released on replacement.
@@ -169,6 +198,38 @@ export function OpenSCADPreview({
     compileWithMeshFiles();
   }, [project, compileProject, prepareMeshFiles]);
 
+  // Export the captured complete project through the existing worker. A fresh
+  // OFF avoids pairing a new source revision with a previous preview's colors.
+  useEffect(() => {
+    if (!onThreeMfExportChange) return;
+    if (!project || isCompiling || isError) {
+      onThreeMfExportChange(null);
+      return;
+    }
+    let current = true;
+    onThreeMfExportChange(async (format) => {
+      await prepareMeshFiles(project);
+      if (!current) throw new Error('The model changed. Retry the export.');
+      const off = await exportProject(project, 'off');
+      const title = project.entrypointPath.replace(/\.scad$/i, '') || 'model';
+      const result = await exportOpenScadThreeMf(off, title, format);
+      if (!current)
+        throw new Error('The model changed during export. Retry the export.');
+      return result;
+    });
+    return () => {
+      current = false;
+      onThreeMfExportChange(null);
+    };
+  }, [
+    project,
+    isCompiling,
+    isError,
+    exportProject,
+    prepareMeshFiles,
+    onThreeMfExportChange,
+  ]);
+
   // Register a parent-owned DXF exporter for the current project. Only the
   // entrypoint is wrapped in the projection module; support files remain intact.
   useEffect(() => {
@@ -241,6 +302,13 @@ export function OpenSCADPreview({
         mountedGroupRef.current = null;
       }
       setColoredGroup(null);
+      if (mountedPartGroupRef.current) {
+        disposeColoredGroup(mountedPartGroupRef.current);
+        mountedPartGroupRef.current = null;
+      }
+      setPartGroup(null);
+      setPartStatus(null);
+      setFeatureEdges([]);
     };
 
     if (!(offOutput instanceof Blob)) {
@@ -254,7 +322,65 @@ export function OpenSCADPreview({
         if (cancelled) return;
 
         const fallback = parseHexColor(fallbackColorRef.current);
-        const group = buildColoredGroupFromOff(text, fallback);
+        const parsed = parseColoredOff(text);
+        const group = buildColoredGroupFromOff(text, fallback, parsed);
+        // Source-backed geometry: never infer a part from face colors.
+        // This synchronous legacy preview stays responsive on large OFF results
+        // by skipping the more expensive connectivity/snap analysis.
+        let nextPartGroup: Group | null = null;
+        let nextPartStatus: PreparedOffPartsResult['status'] = 'too-complex';
+        let nextFeatureEdges: FeatureEdge[] = [];
+        if (parsed.faces.length <= 50_000) {
+          try {
+            nextFeatureEdges = extractFeatureEdgeTopology(parsed).edges;
+            const analysis = prepareOffParts(parsed);
+            nextPartStatus = analysis.status;
+            if (analysis.status === 'available') {
+              const result = new Group();
+              const parts: Group[] = [];
+              for (const part of analysis.parts) {
+                const partVisual = buildColoredGroupFromPreparedOff(
+                  part.mesh,
+                  fallback,
+                );
+                if (!partVisual) continue;
+                Object.assign(partVisual.userData, {
+                  index: part.index,
+                  center: part.center,
+                  triangleCount: part.triangleCount,
+                  closed: part.closed,
+                });
+                parts.push(partVisual);
+                result.add(partVisual);
+              }
+              if (parts.length > 1) {
+                result.userData.parts = parts;
+                nextPartGroup = result;
+              } else {
+                disposeColoredGroup(result);
+                nextPartStatus = 'single-component';
+              }
+            }
+          } catch (error) {
+            console.warn(
+              '[OpenSCAD] Connected component analysis unavailable:',
+              error,
+            );
+            nextPartStatus = 'too-complex';
+          }
+        }
+        if (cancelled) {
+          if (group) disposeColoredGroup(group);
+          if (nextPartGroup) disposeColoredGroup(nextPartGroup);
+          return;
+        }
+        if (mountedPartGroupRef.current) {
+          disposeColoredGroup(mountedPartGroupRef.current);
+        }
+        mountedPartGroupRef.current = nextPartGroup;
+        setPartGroup(nextPartGroup);
+        setPartStatus(nextPartStatus);
+        setFeatureEdges(nextFeatureEdges);
 
         // If every face was rejected (malformed OFF, empty mesh, etc.) the
         // helper returns null — leave coloredGroup null so the render gate
@@ -287,6 +413,10 @@ export function OpenSCADPreview({
         disposeColoredGroup(mountedGroupRef.current);
         mountedGroupRef.current = null;
       }
+      if (mountedPartGroupRef.current) {
+        disposeColoredGroup(mountedPartGroupRef.current);
+        mountedPartGroupRef.current = null;
+      }
       if (mountedGeometryRef.current) {
         mountedGeometryRef.current.dispose();
         mountedGeometryRef.current = null;
@@ -295,13 +425,18 @@ export function OpenSCADPreview({
   }, []);
 
   return (
-    <div className="relative h-full w-full bg-adam-neutral-700/50 transition-all duration-300 ease-in-out">
-      <div className="h-full w-full">
+    <div className="bg-adam-neutral-700/50 relative flex h-full w-full flex-col transition-all duration-300 ease-in-out">
+      <div className="relative min-h-0 w-full flex-1">
         {geometry || coloredGroup ? (
           <div className="h-full w-full">
             <ThreeScene
               geometry={geometry}
               coloredGroup={coloredGroup}
+              partGroup={partGroup}
+              partStatus={partStatus}
+              featureEdges={featureEdges}
+              visualEditAllowed
+              onPartMoveChange={setSelectedSourceMove}
               color={color}
               isMobile={isMobile}
               backgroundColor={backgroundColor}
@@ -320,11 +455,31 @@ export function OpenSCADPreview({
           </>
         )}
         {isCompiling && (
-          <div className="absolute inset-0 flex items-center justify-center bg-adam-neutral-700/30 backdrop-blur-sm">
+          <div className="bg-adam-neutral-700/30 absolute inset-0 flex items-center justify-center backdrop-blur-xs">
             <ActivityIndicator label="Compiling OpenSCAD model" size="lg" />
           </div>
         )}
       </div>
+      {project &&
+        partGroup &&
+        partStatus === 'available' &&
+        selectedSourceMove &&
+        offOutput instanceof Blob &&
+        onSaveFile && (
+          <div className="max-h-44 shrink-0 overflow-y-auto">
+            <SourceMovePanel
+              project={project}
+              offOutput={offOutput}
+              selected={selectedSourceMove}
+              partCount={
+                (partGroup.userData.parts as unknown[] | undefined)?.length ?? 0
+              }
+              isCompiling={isCompiling}
+              previewProjectColored={previewProjectColored}
+              onApplySourceMove={onSaveFile}
+            />
+          </div>
+        )}
     </div>
   );
 }
@@ -358,18 +513,18 @@ function FixWithAIButton({
     <div className="flex h-full flex-col items-center justify-center gap-4 p-6">
       <div className="flex flex-col items-center gap-3">
         <div className="relative">
-          <div className="absolute inset-0 animate-ping rounded-full bg-adam-blue/20" />
-          <CircleAlert className="h-8 w-8 text-adam-blue" />
+          <div className="bg-adam-blue/20 absolute inset-0 animate-ping rounded-full" />
+          <CircleAlert className="text-adam-blue h-8 w-8" />
         </div>
         <div className="text-center">
-          <p className="text-sm font-medium text-adam-blue">
+          <p className="text-adam-blue text-sm font-medium">
             Error Compiling Model
           </p>
-          <p className="mt-1 text-xs text-adam-text-primary/60">
+          <p className="text-adam-text-primary/60 mt-1 text-xs">
             Brepia encountered an error while compiling
           </p>
           {detail && (
-            <p className="mx-auto mt-2 max-w-md break-words text-xs text-adam-text-primary/50">
+            <p className="text-adam-text-primary/50 mx-auto mt-2 max-w-md text-xs wrap-break-word">
               {detail}
             </p>
           )}
@@ -382,12 +537,12 @@ function FixWithAIButton({
             variant="ghost"
             className={cn(
               'group relative flex items-center gap-2 rounded-lg border',
-              'bg-gradient-to-br from-adam-blue/20 to-adam-neutral-800/70 p-3',
+              'from-adam-blue/20 to-adam-neutral-800/70 bg-linear-to-br p-3',
               'border-adam-blue/30 text-adam-text-primary',
               'transition-all duration-300 ease-in-out',
               'hover:border-adam-blue/70 hover:bg-adam-blue/50 hover:text-white',
               'hover:shadow-[0_0_25px_rgba(249,115,184,0.4)]',
-              'focus:outline-none focus:ring-2 focus:ring-adam-blue/30',
+              'focus:ring-adam-blue/30 focus:ring-2 focus:outline-hidden',
             )}
             onClick={() => {
               // error crosses the worker boundary as a plain object, so
@@ -402,7 +557,7 @@ function FixWithAIButton({
               if (isOpenSCADError(error)) fixError?.(error);
             }}
           >
-            <div className="absolute inset-0 rounded-lg bg-gradient-to-br from-adam-blue/20 to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
+            <div className="from-adam-blue/20 absolute inset-0 rounded-lg bg-linear-to-br to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
             <Wrench className="h-4 w-4 transition-transform duration-300 group-hover:rotate-12" />
             <span className="relative text-sm font-medium">Fix with AI</span>
           </Button>

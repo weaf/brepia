@@ -1,3 +1,15 @@
+import {
+  THREE_MF_EXPORT_FORMATS,
+  downloadFormatLabel,
+  type ThreeMfExporter,
+  type ThreeMfFormat,
+} from '@/lib/openScadExportFormats';
+import {
+  threeMfExportNotice,
+  threeMfFilenameExtension,
+} from '@/utils/openScadThreeMfExport';
+import { downloadFile, generateDownloadFilename } from '@/utils/downloadUtils';
+import type { ReactNode } from 'react';
 import { RefreshCcw, Download, ChevronUp, ChevronDown } from 'lucide-react';
 import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
@@ -40,21 +52,27 @@ import { exportStep } from '@/services/stepExport';
 import { ActivityIndicator } from '@/components/brand';
 
 interface ParameterSectionProps {
+  renderSavedVariants?: (flush: () => void) => ReactNode;
+  disabled?: boolean;
   parameters: Parameter[];
   onParameterChange: (parameters: Parameter[]) => void;
   currentOutput?: Blob;
+  threeMfExporter?: ThreeMfExporter | null;
   dxfExporter?: DxfExporter | null;
   project?: OpenScadProject;
   code?: string;
 }
 
-type DownloadFormat = 'stl' | 'scad' | 'dxf' | 'step';
+type DownloadFormat = 'stl' | 'scad' | 'dxf' | 'step' | ThreeMfFormat;
 
 export function ParameterSection({
   parameters,
+  renderSavedVariants,
+  disabled,
   onParameterChange,
   currentOutput,
   dxfExporter,
+  threeMfExporter,
   project,
   code,
 }: ParameterSectionProps) {
@@ -103,6 +121,14 @@ export function ParameterSection({
       }
     };
   }, []);
+
+  const flushParameters = () => {
+    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    if (pendingParametersRef.current) {
+      onParameterChange(pendingParametersRef.current);
+      pendingParametersRef.current = null;
+    }
+  };
 
   // Debounced submit function
   const debouncedSubmit = useCallback(
@@ -225,13 +251,46 @@ export function ParameterSection({
   };
 
   // Per-format dispatch tables — each supported format is a single line in each map.
+  const handleDownloadThreeMf = async (format: ThreeMfFormat) => {
+    if (!threeMfExporter) return;
+    try {
+      setIsExporting(true);
+      const output = await threeMfExporter(format);
+      const description = threeMfExportNotice(output, format);
+      const suffix = threeMfFilenameExtension(output, format);
+      downloadFile({
+        content: output,
+        filename: generateDownloadFilename({ extension: suffix }),
+        mimeType: 'model/3mf',
+      });
+      toast({ title: '3MF exported', description });
+    } catch (error) {
+      toast({
+        title: '3MF export failed',
+        description:
+          error instanceof Error
+            ? error.message
+            : 'Brepia could not export this model as 3MF.',
+        variant: 'destructive',
+      });
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   const downloadHandlers: Record<DownloadFormat, () => void | Promise<void>> = {
+    '3mf': () => handleDownloadThreeMf('3mf'),
+    orca3mf: () => handleDownloadThreeMf('orca3mf'),
+    orcaparts3mf: () => handleDownloadThreeMf('orcaparts3mf'),
     stl: handleDownloadSTL,
     scad: handleDownloadOpenSCAD,
     dxf: handleDownloadDXF,
     step: handleDownloadSTEP,
   };
   const formatAvailable: Record<DownloadFormat, boolean> = {
+    '3mf': !!threeMfExporter && !isExporting && !disabled,
+    orca3mf: !!threeMfExporter && !isExporting && !disabled,
+    orcaparts3mf: !!threeMfExporter && !isExporting && !disabled,
     stl: !!currentOutput,
     scad: !!code,
     dxf: !!dxfExporter && !isExporting,
@@ -241,15 +300,15 @@ export function ParameterSection({
   const handleDownload = async () => {
     await downloadHandlers[selectedFormat]();
   };
-  const isDownloadDisabled = !formatAvailable[selectedFormat];
+  const isDownloadDisabled = isExporting || !formatAvailable[selectedFormat];
   // Keep the format menu available when any download format has content.
   const isAnyFormatAvailable = Object.values(formatAvailable).some(Boolean);
 
   return (
-    <div className="h-full w-full max-w-full border-l border-gray-200/20 bg-adam-bg-secondary-dark dark:border-gray-800">
-      <div className="flex h-14 items-center justify-between border-b border-adam-neutral-700 bg-gradient-to-r from-adam-bg-secondary-dark to-adam-bg-secondary-dark/95 px-6 py-6">
+    <div className="bg-adam-bg-secondary-dark h-full w-full max-w-full border-l border-gray-200/20 dark:border-gray-800">
+      <div className="border-adam-neutral-700 from-adam-bg-secondary-dark to-adam-bg-secondary-dark/95 flex h-14 items-center justify-between border-b bg-linear-to-r px-6 py-6">
         <div className="flex items-center gap-2">
-          <span className="text-lg font-semibold tracking-tight text-adam-text-primary">
+          <span className="text-adam-text-primary text-lg font-semibold tracking-tight">
             Parameters
           </span>
         </div>
@@ -258,8 +317,8 @@ export function ParameterSection({
             <TooltipTrigger asChild>
               <Button
                 variant="ghost"
-                className="h-8 w-8 rounded-full p-0 text-adam-text-primary transition-colors [@media(hover:hover)]:hover:bg-adam-neutral-950 [@media(hover:hover)]:hover:text-adam-neutral-10"
-                disabled={parameters.length === 0}
+                className="text-adam-text-primary [@media(hover:hover)]:hover:bg-adam-neutral-950 [@media(hover:hover)]:hover:text-adam-neutral-10 h-8 w-8 rounded-full p-0 transition-colors"
+                disabled={disabled || parameters.length === 0}
                 onClick={() => {
                   const newParameters = parameters.map((param) => ({
                     ...param,
@@ -279,7 +338,8 @@ export function ParameterSection({
       </div>
       <div className="flex h-[calc(100%-3.5rem)] flex-col justify-between overflow-hidden">
         <ScrollArea className="flex-1 px-6 py-6">
-          <div className="flex flex-col gap-3">
+          {renderSavedVariants?.(flushParameters)}
+          <fieldset disabled={disabled} className="flex min-w-0 flex-col gap-3">
             {mainParameters.length > 0 && (
               <Collapsible
                 open={dimensionsOpen}
@@ -287,16 +347,16 @@ export function ParameterSection({
               >
                 <CollapsibleTrigger
                   aria-label={`${dimensionsOpen ? 'Collapse' : 'Expand'} dimension parameters`}
-                  className="group flex w-full items-center justify-between gap-2 rounded-md py-1 text-xs font-semibold text-adam-text-primary transition-colors focus:outline-none"
+                  className="group text-adam-text-primary flex w-full items-center justify-between gap-2 rounded-md py-1 text-xs font-semibold transition-colors focus:outline-hidden"
                 >
                   <span className="flex items-center gap-2">
                     Dimensions
-                    <span className="text-[10px] text-adam-neutral-400">
+                    <span className="text-adam-neutral-400 text-[10px]">
                       {mainParameters.length}
                     </span>
                   </span>
                   <ChevronDown
-                    className={`h-3.5 w-3.5 text-adam-neutral-400 transition-all duration-200 group-hover:text-adam-text-primary ${
+                    className={`text-adam-neutral-400 group-hover:text-adam-text-primary h-3.5 w-3.5 transition-all duration-200 ${
                       dimensionsOpen ? 'rotate-180' : ''
                     }`}
                   />
@@ -318,20 +378,20 @@ export function ParameterSection({
               <Collapsible
                 open={colorsOpen}
                 onOpenChange={setColorsOpen}
-                className="mt-3 border-t border-adam-neutral-700/60 pt-3"
+                className="border-adam-neutral-700/60 mt-3 border-t pt-3"
               >
                 <CollapsibleTrigger
                   aria-label={`${colorsOpen ? 'Collapse' : 'Expand'} color parameters`}
-                  className="group flex w-full items-center justify-between gap-2 rounded-md py-1 text-xs font-semibold text-adam-text-primary transition-colors focus:outline-none"
+                  className="group text-adam-text-primary flex w-full items-center justify-between gap-2 rounded-md py-1 text-xs font-semibold transition-colors focus:outline-hidden"
                 >
                   <span className="flex items-center gap-2">
                     Colors
-                    <span className="text-[10px] text-adam-neutral-400">
+                    <span className="text-adam-neutral-400 text-[10px]">
                       {colorParameters.length}
                     </span>
                   </span>
                   <ChevronDown
-                    className={`h-3.5 w-3.5 text-adam-neutral-400 transition-all duration-200 group-hover:text-adam-text-primary ${
+                    className={`text-adam-neutral-400 group-hover:text-adam-text-primary h-3.5 w-3.5 transition-all duration-200 ${
                       colorsOpen ? 'rotate-180' : ''
                     }`}
                   />
@@ -349,81 +409,94 @@ export function ParameterSection({
                 </CollapsibleContent>
               </Collapsible>
             )}
-          </div>
+          </fieldset>
         </ScrollArea>
-        <div className="flex flex-col gap-4 border-t border-adam-neutral-700 px-6 py-6">
+        <div className="border-adam-neutral-700 flex flex-col gap-4 border-t px-6 py-6">
           <div className="flex">
             <Button
               onClick={handleDownload}
               disabled={isDownloadDisabled}
-              aria-label={`download ${selectedFormat.toUpperCase()} file`}
-              className="h-12 flex-1 rounded-r-none bg-adam-neutral-50 text-adam-neutral-800 hover:bg-adam-neutral-100 hover:text-adam-neutral-900"
+              aria-label={`download ${downloadFormatLabel(selectedFormat)} file`}
+              className="bg-adam-neutral-50 text-adam-neutral-800 hover:bg-adam-neutral-100 hover:text-adam-neutral-900 h-12 flex-1 rounded-r-none"
             >
               {isExporting ? (
                 <ActivityIndicator
-                  label={`Exporting ${selectedFormat.toUpperCase()}`}
+                  label={`Exporting ${downloadFormatLabel(selectedFormat)}`}
                   size="sm"
                   dotClassName="mr-2 bg-adam-neutral-800"
                 />
               ) : (
                 <Download className="mr-2 h-4 w-4" />
               )}
-              {selectedFormat.toUpperCase()}
+              {downloadFormatLabel(selectedFormat)}
             </Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
                   disabled={!isAnyFormatAvailable}
                   aria-label="select download format"
-                  className="h-12 w-12 rounded-l-none border-l border-adam-neutral-300 bg-adam-neutral-50 p-0 text-adam-neutral-800 hover:bg-adam-neutral-100 hover:text-adam-neutral-900"
+                  className="border-adam-neutral-300 bg-adam-neutral-50 text-adam-neutral-800 hover:bg-adam-neutral-100 hover:text-adam-neutral-900 h-12 w-12 rounded-l-none border-l p-0"
                 >
                   <ChevronUp className="h-4 w-4" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent
                 align="end"
-                className="w-64 border-none bg-adam-neutral-800 shadow-md"
+                className="bg-adam-neutral-800 w-64 border-none shadow-md"
               >
                 <DropdownMenuItem
                   onClick={() => setSelectedFormat('stl')}
                   disabled={!formatAvailable.stl}
-                  className="cursor-pointer text-adam-text-primary"
+                  className="text-adam-text-primary cursor-pointer"
                 >
                   <span className="text-sm">.STL</span>
-                  <span className="ml-3 text-xs text-adam-text-primary/60">
+                  <span className="text-adam-text-primary/60 ml-3 text-xs">
                     3D Printing
                   </span>
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => setSelectedFormat('step')}
                   disabled={!formatAvailable.step}
-                  className="cursor-pointer text-adam-text-primary"
+                  className="text-adam-text-primary cursor-pointer"
                 >
                   <span className="text-sm">.STEP</span>
-                  <span className="ml-3 text-xs text-adam-text-primary/60">
+                  <span className="text-adam-text-primary/60 ml-3 text-xs">
                     3D CAD Exchange
                   </span>
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => setSelectedFormat('scad')}
                   disabled={!formatAvailable.scad}
-                  className="cursor-pointer text-adam-text-primary"
+                  className="text-adam-text-primary cursor-pointer"
                 >
                   <span className="text-sm">.SCAD</span>
-                  <span className="ml-3 text-xs text-adam-text-primary/60">
+                  <span className="text-adam-text-primary/60 ml-3 text-xs">
                     OpenSCAD Code
                   </span>
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => setSelectedFormat('dxf')}
                   disabled={!formatAvailable.dxf}
-                  className="cursor-pointer text-adam-text-primary"
+                  className="text-adam-text-primary cursor-pointer"
                 >
                   <span className="text-sm">.DXF</span>
-                  <span className="ml-3 text-xs text-adam-text-primary/60">
+                  <span className="text-adam-text-primary/60 ml-3 text-xs">
                     2D Projection to the (x,y) plane
                   </span>
                 </DropdownMenuItem>
+                {THREE_MF_EXPORT_FORMATS.map((format) => (
+                  <DropdownMenuItem
+                    key={format.id}
+                    onClick={() => setSelectedFormat(format.id)}
+                    disabled={!formatAvailable[format.id]}
+                    className="text-adam-text-primary flex cursor-pointer flex-col items-start gap-1"
+                  >
+                    <span className="text-sm">{format.label}</span>
+                    <span className="text-adam-text-primary/60 text-xs whitespace-normal">
+                      {format.description}
+                    </span>
+                  </DropdownMenuItem>
+                ))}
               </DropdownMenuContent>
             </DropdownMenu>
           </div>

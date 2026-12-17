@@ -19,8 +19,9 @@ function MissingConfig() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-adam-bg-secondary-dark">
       <div className="max-w-xl px-4 text-center text-red-500">
-        Missing API Keys. Please copy .env.local.template to .env.local and
-        restart.
+        Brepia is missing its Supabase configuration. Set VITE_SUPABASE_URL
+        and VITE_SUPABASE_ANON_KEY in .env.local (see .env.local.template),
+        then restart Brepia with ./start.sh.
       </div>
     </div>
   );

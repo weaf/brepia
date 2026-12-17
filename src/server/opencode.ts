@@ -995,7 +995,7 @@ function createIncrementalSseReader(
 ): AsyncIterableIterator<SSEEvent[]> & { close: () => Promise<void> } {
   const body = eventRes.body;
   if (!body) {
-    const empty = (async function* () {})() as AsyncIterableIterator<
+    const empty = (async function* () {})() as unknown as AsyncIterableIterator<
       SSEEvent[]
     > & { close: () => Promise<void> };
     empty.close = async () => {};
@@ -1045,7 +1045,9 @@ function createIncrementalSseReader(
         // Ignore an already released/invalid reader during transport teardown.
       }
     }
-  })() as AsyncIterableIterator<SSEEvent[]> & { close: () => Promise<void> };
+  })() as unknown as AsyncIterableIterator<SSEEvent[]> & {
+    close: () => Promise<void>;
+  };
 
   gen.close = async () => {
     try {

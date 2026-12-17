@@ -87,7 +87,7 @@ export function ConversationCard({
         <Button
           variant="outline"
           className={cn(
-            'flex h-auto w-full items-start justify-between rounded-xl border-[0px] bg-adam-background-2 transition-colors duration-200 ease-out hover:bg-adam-neutral-950',
+            'flex h-auto w-full items-start justify-between rounded-xl border-0 bg-adam-background-2 transition-colors duration-200 ease-out hover:bg-adam-neutral-950',
             selectionMode && 'pl-12',
           )}
         >
@@ -221,7 +221,7 @@ export function ConversationCard({
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
-              <AlertDialogContent className="border-[2px] border-adam-neutral-700 bg-adam-background-1">
+              <AlertDialogContent className="border-2 border-adam-neutral-700 bg-adam-background-1">
                 <AlertDialogHeader>
                   <AlertDialogTitle className="text-adam-neutral-100">
                     Delete Conversation

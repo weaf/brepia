@@ -30,7 +30,7 @@ export function SuggestionPills({
   if (!suggestions.length) return null;
 
   return (
-    <div className="scrollbar-hide flex gap-2 overflow-x-auto pb-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <div className="scrollbar-hide flex gap-2 overflow-x-auto pb-2 [-ms-overflow-style:none] scrollbar-none [&::-webkit-scrollbar]:hidden">
       {suggestions.map((suggestion, index) => (
         <Button
           key={index}

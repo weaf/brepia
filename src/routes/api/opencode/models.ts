@@ -23,7 +23,7 @@ export const Route = createFileRoute('/api/opencode/models')({
               description: `OpenCode agent via ${m.providerID}`,
               provider: 'OpenCode Agent',
               supportsTools: true,
-              supportsThinking: false,
+              supportsThinking: m.cliId.startsWith('llama-swap/qwen3.8-27b-'),
               supportsVision: false,
             })),
             ...configuredCodexModels(),

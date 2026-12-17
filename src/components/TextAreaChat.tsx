@@ -30,6 +30,11 @@ import type { AppUIMessage } from '@shared/chatAi';
 import { imageFilePartUrl } from '@shared/imageRefs';
 import { isOpenCodeTransportModel } from '@shared/models';
 import {
+  isCodexAcpModel,
+  isLocalQwenOpenCodeAcpModel,
+  type CodexReasoningEffort,
+} from '@/lib/acpTurnOptions';
+import {
   shouldShowPolygonControls,
   getModelDefaultPolygonCount,
   getMaxPolygonCount,
@@ -65,6 +70,7 @@ import {
   renderMultipleAngles,
   BoundingBox,
 } from '@/utils/meshUtils';
+import { pngDataUrlToBlob } from '@/utils/pngDataUrlToBlob';
 import { useMeshFiles } from '@/contexts/MeshFilesContext';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -72,6 +78,10 @@ import {
   readPromptDraft,
   writePromptDraft,
 } from '@/lib/promptDraft';
+import {
+  shouldShowOpenCodeExecutionMode,
+  useCodingAgentTransport,
+} from '@/hooks/useCodingAgentTransport';
 
 interface TextAreaChatProps {
   type: 'parametric' | 'creative';
@@ -98,6 +108,10 @@ interface TextAreaChatProps {
   executionMode?: 'cli' | 'streaming';
   /** Called when the execution mode is toggled. Persists to conversation settings. */
   onExecutionModeChange?: (mode: 'cli' | 'streaming') => void;
+  acpThinking?: boolean;
+  onAcpThinkingChange?: (enabled: boolean) => void;
+  acpReasoningEffort?: CodexReasoningEffort;
+  onAcpReasoningEffortChange?: (effort: CodexReasoningEffort) => void;
   /** Persist an unfinished prompt across remounts/reloads when provided. */
   draftStorageKey?: string;
 }
@@ -203,10 +217,10 @@ const QuadsButton = ({
       aria-pressed={isQuadsEnabled}
       className={cn(
         'flex h-8 items-center gap-2 rounded-full border px-2 text-sm transition-colors duration-200',
-        'hover:bg-adam-bg-secondary-dark focus:outline-none focus-visible:outline-none focus-visible:ring-0',
+        'hover:bg-adam-bg-secondary-dark focus:outline-hidden focus-visible:ring-0 focus-visible:outline-hidden',
         'items-center justify-center',
         isQuadsEnabled
-          ? 'border-transparent bg-adam-blue-dark/15 hover:bg-adam-blue-dark/20'
+          ? 'bg-adam-blue-dark/15 hover:bg-adam-blue-dark/20 border-transparent'
           : 'border-[#2a2a2a] bg-transparent',
         showFullLabels && 'pr-[8px]',
       )}
@@ -215,7 +229,7 @@ const QuadsButton = ({
       {showFullLabels && (
         <span
           className={cn(
-            'hidden text-xs text-adam-text-primary lg:inline',
+            'text-adam-text-primary hidden text-xs lg:inline',
             isQuadsEnabled && 'text-[#00A6FF]',
           )}
         >
@@ -314,16 +328,16 @@ const PolygonButton = ({
       disabled={isLoading || disabled}
       className={cn(
         'flex h-8 items-center gap-[6px] rounded-full border px-2 text-sm transition-colors duration-200',
-        'hover:bg-adam-bg-secondary-dark focus:outline-none focus-visible:outline-none focus-visible:ring-0',
+        'hover:bg-adam-bg-secondary-dark focus:outline-hidden focus-visible:ring-0 focus-visible:outline-hidden',
         'items-center justify-center',
         // When popover is open and value is at model-specific default or input is empty while editing,
         // highlight with neutral-800 background
         isPopoverOpen &&
           (!isCustom ||
             (inputState.type === 'editing' && inputState.value === ''))
-          ? 'border-transparent bg-adam-neutral-800 hover:bg-adam-neutral-700'
+          ? 'bg-adam-neutral-800 hover:bg-adam-neutral-700 border-transparent'
           : isCustom
-            ? 'border-transparent bg-adam-blue-dark/15 hover:bg-adam-blue-dark/20'
+            ? 'bg-adam-blue-dark/15 hover:bg-adam-blue-dark/20 border-transparent'
             : 'border-[#2a2a2a] bg-transparent',
         isCustom && 'pr-[10px]',
       )}
@@ -359,7 +373,7 @@ const PolygonButton = ({
   const popoverContent = (
     <PopoverContent
       align="start"
-      className="flex w-56 flex-col items-start gap-3 self-stretch rounded-full border-0 bg-adam-neutral-700 p-2 shadow-none"
+      className="bg-adam-neutral-700 flex w-56 flex-col items-start gap-3 self-stretch rounded-full border-0 p-2 shadow-none"
       onOpenAutoFocus={(e) => e.preventDefault()}
       onInteractOutside={(e) => {
         // Keep popover open if user is dragging or within post-drag guard window
@@ -408,7 +422,7 @@ const PolygonButton = ({
                 (e.target as HTMLInputElement).select();
               }}
               onMouseDown={(e) => e.stopPropagation()}
-              className="h-6 w-12 rounded-md border border-adam-neutral-700 bg-adam-neutral-800 px-1 py-0 text-center text-xs text-adam-text-primary selection:bg-[#70B8FF7A] selection:text-white focus:ring-1 focus:ring-adam-blue/20"
+              className="border-adam-neutral-700 bg-adam-neutral-800 text-adam-text-primary focus:ring-adam-blue/20 h-6 w-12 rounded-md border px-1 py-0 text-center text-xs selection:bg-[#70B8FF7A] selection:text-white focus:ring-1"
             />
             <span className="text-xs">k</span>
           </div>
@@ -492,6 +506,10 @@ function TextAreaChat({
   conversation,
   executionMode = 'cli',
   onExecutionModeChange,
+  acpThinking = false,
+  onAcpThinkingChange,
+  acpReasoningEffort = 'default',
+  onAcpReasoningEffortChange,
   draftStorageKey,
 }: TextAreaChatProps) {
   const [isFocused, setIsFocused] = useState(false);
@@ -512,6 +530,11 @@ function TextAreaChat({
   const meshFiles = useMeshFiles();
   const creativeModel =
     type === 'creative' && isCreativeModel(model) ? model : null;
+  const codingAgentTransport = useCodingAgentTransport();
+  const showExecutionModeSelector = shouldShowOpenCodeExecutionMode(
+    isOpenCodeTransportModel(model),
+    codingAgentTransport,
+  );
   const showPolygonControls = creativeModel
     ? shouldShowPolygonControls(creativeModel)
     : false;
@@ -920,8 +943,7 @@ function TextAreaChat({
       // Only upload if the current user is the conversation owner
       if (session?.user.id === conversation.user_id) {
         // Convert data URL to Blob
-        const response = await fetch(preview);
-        const blob = await response.blob();
+        const blob = pngDataUrlToBlob(preview);
 
         // Save the preview to storage
         const { error: uploadError } = await supabase.storage
@@ -1388,7 +1410,7 @@ function TextAreaChat({
                   ? 'h-20 border-[#00A6FF] bg-[rgba(0,166,255,0.24)] opacity-100'
                   : 'h-20 border-[#0077B7] bg-[rgba(0,166,255,0.12)] opacity-100'
                 : images.length > 0 || mesh !== null
-                  ? 'h-20 border-adam-neutral-700 bg-adam-neutral-950 opacity-100'
+                  ? 'border-adam-neutral-700 bg-adam-neutral-950 h-20 opacity-100'
                   : 'h-0 border-transparent bg-transparent opacity-0',
         )}
         onDragEnter={(event) => {
@@ -1474,7 +1496,7 @@ function TextAreaChat({
                     {mesh && (
                       <motion.div
                         key={`mesh-${mesh.id}`}
-                        className="relative h-12 w-12 flex-shrink-0"
+                        className="relative h-12 w-12 shrink-0"
                         variants={itemAnimationVariants}
                         initial="initial"
                         animate="animate"
@@ -1498,7 +1520,7 @@ function TextAreaChat({
                           </div>
                         )}
                         {!mesh.isUploading && (
-                          <div className="absolute bottom-[-0.50rem] right-[-0.50rem] rounded-full border border-adam-neutral-500 bg-adam-neutral-500 text-white transition-colors duration-200 hover:border-adam-neutral-700 hover:bg-adam-neutral-700">
+                          <div className="border-adam-neutral-500 bg-adam-neutral-500 hover:border-adam-neutral-700 hover:bg-adam-neutral-700 absolute right-[-0.50rem] bottom-[-0.50rem] rounded-full border text-white transition-colors duration-200">
                             <Box className="h-4 w-4 text-white" />
                           </div>
                         )}
@@ -1506,7 +1528,7 @@ function TextAreaChat({
                           onClick={handleMeshRemoved}
                           disabled={mesh.isUploading}
                           className={cn(
-                            'absolute right-[-0.50rem] top-[-0.50rem] rounded-full border border-adam-neutral-500 bg-adam-neutral-500 text-white transition-colors duration-200 hover:border-adam-neutral-700 hover:bg-adam-neutral-700',
+                            'border-adam-neutral-500 bg-adam-neutral-500 hover:border-adam-neutral-700 hover:bg-adam-neutral-700 absolute top-[-0.50rem] right-[-0.50rem] rounded-full border text-white transition-colors duration-200',
                             mesh.isUploading && 'opacity-50',
                           )}
                         >
@@ -1517,7 +1539,7 @@ function TextAreaChat({
                     {images.map((image) => (
                       <motion.div
                         key={`image-${image.id}`}
-                        className="relative h-12 w-12 flex-shrink-0"
+                        className="relative h-12 w-12 shrink-0"
                         variants={itemAnimationVariants}
                         initial="initial"
                         animate="animate"
@@ -1542,7 +1564,7 @@ function TextAreaChat({
                           onClick={() => handleImageRemoved(image)}
                           disabled={image.isUploading}
                           className={cn(
-                            'absolute right-[-0.50rem] top-[-0.50rem] rounded-full border border-adam-neutral-500 bg-adam-neutral-500 text-white transition-colors duration-200 hover:border-adam-neutral-700 hover:bg-adam-neutral-700',
+                            'border-adam-neutral-500 bg-adam-neutral-500 hover:border-adam-neutral-700 hover:bg-adam-neutral-700 absolute top-[-0.50rem] right-[-0.50rem] rounded-full border text-white transition-colors duration-200',
                             image.isUploading && 'opacity-50',
                           )}
                         >
@@ -1563,7 +1585,7 @@ function TextAreaChat({
           'relative rounded-2xl border-2',
           isFocused
             ? 'border-adam-blue shadow-[inset_0px_0px_8px_0px_rgba(0,0,0,0.08)]'
-            : 'border-adam-neutral-700 shadow-[inset_0px_0px_8px_0px_rgba(0,0,0,0.08)] hover:border-adam-neutral-400',
+            : 'border-adam-neutral-700 hover:border-adam-neutral-400 shadow-[inset_0px_0px_8px_0px_rgba(0,0,0,0.08)]',
           'bg-adam-background-2 transition-all duration-300',
         )}
         onDragEnter={(event) => {
@@ -1587,8 +1609,8 @@ function TextAreaChat({
           }
         }}
       >
-        <div className="flex select-none items-start justify-between p-2">
-          <Avatar className="mt-1 flex h-8 w-8 items-center justify-center border border-adam-neutral-700 bg-adam-neutral-950 p-1.5">
+        <div className="flex items-start justify-between p-2 select-none">
+          <Avatar className="border-adam-neutral-700 bg-adam-neutral-950 mt-1 flex h-8 w-8 items-center justify-center border p-1.5">
             <BrepiaMark title="Brepia" className="h-full w-full" />
           </Avatar>
           <div className="relative grid w-full">
@@ -1605,7 +1627,7 @@ function TextAreaChat({
                 setInput(e.target.value);
               }}
               placeholder={placeholderAnim}
-              className="hide-scrollbar z-40 block h-auto min-h-10 w-full resize-none overflow-hidden whitespace-pre-line break-words border-none bg-adam-neutral-800 bg-transparent px-3 py-2 text-base leading-6 text-adam-text-primary outline-none transition-all duration-500 placeholder:text-adam-text-secondary placeholder:opacity-[var(--placeholder-opacity)] placeholder:transition-all placeholder:duration-300 placeholder:ease-in-out hover:placeholder:blur-[0.2px] focus:border-0 focus:shadow-none focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 dark:text-gray-200 sm:px-4 sm:text-sm"
+              className="hide-scrollbar bg-adam-neutral-800 text-adam-text-primary placeholder:text-adam-text-secondary z-40 block h-auto min-h-10 w-full resize-none overflow-hidden border-none bg-transparent px-3 py-2 text-base leading-6 wrap-break-word whitespace-pre-line outline-hidden transition-all duration-500 placeholder:opacity-(--placeholder-opacity) placeholder:transition-all placeholder:duration-300 placeholder:ease-in-out hover:placeholder:blur-[0.2px] focus:border-0 focus:shadow-none focus:ring-0 focus:outline-hidden focus-visible:ring-0 focus-visible:ring-offset-0 focus-visible:outline-hidden sm:px-4 sm:text-sm dark:text-gray-200"
               style={
                 {
                   '--placeholder-opacity': placeholderOpacity,
@@ -1615,7 +1637,7 @@ function TextAreaChat({
               rows={1}
             />
             <div
-              className="pointer-events-none col-start-1 row-start-1 min-h-10 w-full overflow-hidden whitespace-pre-wrap break-words px-3 py-2 text-sm leading-6 opacity-0 sm:px-4"
+              className="pointer-events-none col-start-1 row-start-1 min-h-10 w-full overflow-hidden px-3 py-2 text-sm leading-6 wrap-break-word whitespace-pre-wrap opacity-0 sm:px-4"
               style={{ gridArea: '1 / -1' }}
             >
               <span>{input}</span>
@@ -1630,7 +1652,7 @@ function TextAreaChat({
                 <span className="inline-flex">
                   <Button
                     variant="outline"
-                    className="flex h-8 items-center gap-1.5 rounded-lg border border-[#2a2a2a] bg-adam-background-2 px-2 text-sm text-adam-text-secondary hover:bg-adam-bg-secondary-dark"
+                    className="bg-adam-background-2 text-adam-text-secondary hover:bg-adam-bg-secondary-dark flex h-8 items-center gap-1.5 rounded-lg border border-[#2a2a2a] px-2 text-sm"
                     onClick={(e) => {
                       e.stopPropagation();
                       const input = document.createElement('input');
@@ -1669,7 +1691,7 @@ function TextAreaChat({
                     'px-2.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
                     type === 'parametric'
                       ? 'bg-adam-blue/15 text-adam-blue'
-                      : 'bg-transparent text-adam-text-secondary hover:bg-adam-bg-secondary-dark hover:text-adam-text-primary',
+                      : 'text-adam-text-secondary hover:bg-adam-bg-secondary-dark hover:text-adam-text-primary bg-transparent',
                   )}
                 >
                   Parametric
@@ -1686,7 +1708,7 @@ function TextAreaChat({
                     'border-l border-[#2a2a2a] px-2.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
                     type === 'creative'
                       ? 'bg-adam-blue/15 text-adam-blue'
-                      : 'bg-transparent text-adam-text-secondary hover:bg-adam-bg-secondary-dark hover:text-adam-text-primary',
+                      : 'text-adam-text-secondary hover:bg-adam-bg-secondary-dark hover:text-adam-text-primary bg-transparent',
                   )}
                 >
                   Mesh
@@ -1729,10 +1751,61 @@ function TextAreaChat({
               selectedModel={model}
               onModelChange={setModel}
               type={type}
-              className="min-w-0 max-w-[240px]"
+              className="max-w-[240px] min-w-0"
             />
+            {type === 'parametric' &&
+              isLocalQwenOpenCodeAcpModel(model) &&
+              onAcpThinkingChange && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label="OpenCode thinking"
+                      data-testid="opencode-acp-thinking-control"
+                      aria-pressed={acpThinking}
+                      disabled={isLoading || disabled}
+                      onClick={() => onAcpThinkingChange(!acpThinking)}
+                      className={cn(
+                        'flex h-8 items-center rounded-lg border border-[#2a2a2a] px-2.5 text-xs font-medium disabled:opacity-50',
+                        acpThinking
+                          ? 'bg-adam-blue/15 text-adam-blue'
+                          : 'text-adam-text-secondary hover:bg-adam-bg-secondary-dark',
+                      )}
+                    >
+                      Thinking: {acpThinking ? 'On' : 'Off'}
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    Change how Qwen reasons during this ACP CAD generation
+                  </TooltipContent>
+                </Tooltip>
+              )}
+            {type === 'parametric' &&
+              isCodexAcpModel(model) &&
+              onAcpReasoningEffortChange && (
+                <label className="text-adam-text-secondary flex h-8 items-center gap-1.5 rounded-lg border border-[#2a2a2a] px-2 text-xs">
+                  <span>Reasoning</span>
+                  <select
+                    aria-label="Codex reasoning effort"
+                    data-testid="codex-acp-reasoning-control"
+                    value={acpReasoningEffort}
+                    disabled={isLoading || disabled}
+                    onChange={(event) =>
+                      onAcpReasoningEffortChange(
+                        event.target.value as CodexReasoningEffort,
+                      )
+                    }
+                    className="bg-adam-background-2 text-adam-text-primary h-7 rounded outline-offset-2 disabled:opacity-50"
+                  >
+                    <option value="default">Default</option>
+                    <option value="low">Low</option>
+                    <option value="medium">Medium</option>
+                    <option value="high">High</option>
+                  </select>
+                </label>
+              )}
             <div className="w-full md:w-auto">
-              {isOpenCodeTransportModel(model) && (
+              {showExecutionModeSelector && (
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <div className="flex h-8 shrink-0 overflow-hidden rounded-lg border border-[#2a2a2a]">
@@ -1746,7 +1819,7 @@ function TextAreaChat({
                           'disabled:cursor-not-allowed disabled:opacity-50',
                           executionMode === 'cli'
                             ? 'bg-adam-blue/15 text-adam-blue'
-                            : 'bg-transparent text-adam-neutral-400 hover:text-adam-text-primary',
+                            : 'text-adam-neutral-400 hover:text-adam-text-primary bg-transparent',
                         )}
                       >
                         CLI
@@ -1761,7 +1834,7 @@ function TextAreaChat({
                           'disabled:cursor-not-allowed disabled:opacity-50',
                           executionMode === 'streaming'
                             ? 'bg-adam-blue/15 text-adam-blue'
-                            : 'bg-transparent text-adam-neutral-400 hover:text-adam-text-primary',
+                            : 'text-adam-neutral-400 hover:text-adam-text-primary bg-transparent',
                         )}
                       >
                         Streaming
@@ -1781,7 +1854,7 @@ function TextAreaChat({
                 <TooltipTrigger asChild>
                   <button
                     onClick={stopGenerating}
-                    className="flex h-8 w-8 transform items-center justify-center rounded-lg bg-adam-neutral-700 p-1 text-white transition-all duration-300 hover:scale-105 hover:bg-adam-blue/90 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:scale-100 disabled:hover:bg-adam-blue"
+                    className="bg-adam-neutral-700 hover:bg-adam-blue/90 disabled:hover:bg-adam-blue flex h-8 w-8 transform items-center justify-center rounded-lg p-1 text-white transition-all duration-300 hover:scale-105 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:scale-100"
                   >
                     <Square className="h-5 w-5 fill-white" />
                   </button>
@@ -1794,7 +1867,7 @@ function TextAreaChat({
                   handleSubmit();
                 }}
                 className={cn(
-                  'flex h-8 w-8 transform items-center justify-center rounded-lg bg-adam-neutral-700 p-1 text-white transition-all duration-300 hover:scale-105 hover:bg-adam-blue/90 disabled:opacity-50 disabled:hover:scale-100 disabled:hover:bg-adam-blue',
+                  'bg-adam-neutral-700 hover:bg-adam-blue/90 disabled:hover:bg-adam-blue flex h-8 w-8 transform items-center justify-center rounded-lg p-1 text-white transition-all duration-300 hover:scale-105 disabled:opacity-50 disabled:hover:scale-100',
                   images.some((img) => img.isUploading) && 'opacity-50',
                 )}
                 disabled={

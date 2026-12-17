@@ -40,6 +40,7 @@ function nodeDependencies(node: BrepNode): string[] {
     case 'extrude':
     case 'revolve':
     case 'sweep':
+    case 'rectToRoundTransition':
       return [];
     case 'transform':
     case 'mirror':

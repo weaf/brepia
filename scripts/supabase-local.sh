@@ -3,6 +3,7 @@ set -euo pipefail
 
 BREPIA_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BREPIA_LOCAL_STATE_DIR="${BREPIA_ROOT}/.brepia"
+BREPIA_LOCAL_TMP_DIR="${BREPIA_LOCAL_STATE_DIR}/tmp"
 BREPIA_SUPABASE_PORT_FILE="${BREPIA_LOCAL_STATE_DIR}/supabase-ports.env"
 BREPIA_SUPABASE_REQUIRED_PORT_LAYOUT_VERSION=1
 
@@ -124,7 +125,7 @@ brepia_refresh_supabase_healthchecks() {
   while IFS= read -r name; do
     [[ -n "${name}" ]] || continue
     podman healthcheck run "${name}" >/dev/null 2>&1 || true
-  done < <(podman ps -a \
+  done < <(podman ps \
     --filter "label=com.supabase.cli.workdir=${BREPIA_ROOT}" \
     --format '{{.Names}}' 2>/dev/null)
 }
@@ -154,13 +155,30 @@ brepia_migrate_legacy_port_layout() {
 }
 
 brepia_supabase_cli() {
-  # GitHub Actions runner cleanup kills descendant processes carrying its
-  # RUNNER_TRACKING_ID. Supabase's rootless Podman helpers are intentionally
-  # long-lived across bounded CI jobs, so keep that tracking marker out of
-  # the Supabase CLI process tree.
-  env -u RUNNER_TRACKING_ID \
-    PATH="${BREPIA_ROOT}/scripts/podman:${PATH}" \
-    npx supabase "$@"
+  # Keep Supabase/Podman temporary bootstrap files off the system /tmp tmpfs.
+  # The Podman compatibility shim materializes stdin tar streams under TMPDIR,
+  # and a full shared /tmp must not prevent shadow DB creation for this repo.
+  mkdir -p "${BREPIA_LOCAL_TMP_DIR}"
+  chmod 700 "${BREPIA_LOCAL_TMP_DIR}" 2>/dev/null || true
+
+  # Supabase CLI builds Docker-compatible tar streams whose directory modes
+  # inherit the caller's umask. Dquarkd intentionally runs with umask 0077;
+  # if that leaks into the tar stream, `podman cp` can narrow container
+  # directories such as /usr to 0700 and break the postgres user at startup.
+  # Normalize only the CLI subprocess to a conventional non-secret default;
+  # explicit file modes in the archive are still preserved by the Podman shim.
+  (
+    umask 0022
+
+    # GitHub Actions runner cleanup kills descendant processes carrying its
+    # RUNNER_TRACKING_ID. Supabase's rootless Podman helpers are intentionally
+    # long-lived across bounded CI jobs, so keep that tracking marker out of
+    # the Supabase CLI process tree.
+    env -u RUNNER_TRACKING_ID \
+      TMPDIR="${BREPIA_LOCAL_TMP_DIR}" \
+      PATH="${BREPIA_ROOT}/scripts/podman:${PATH}" \
+      npx supabase "$@"
+  )
 }
 
 brepia_supabase_start() {

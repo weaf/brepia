@@ -9,6 +9,7 @@ import {
   OpenSCADWorkerResponseData,
 } from './types';
 import OpenSCADError from '@/lib/OpenSCADError';
+import { openScadInvalid3dDiagnostics } from '@/lib/openScadDiagnostics';
 import { libraries } from '@/lib/libraries.ts';
 import {
   getOpenScadEntrypoint,
@@ -31,6 +32,7 @@ const fontsConf = `<?xml version="1.0" encoding="UTF-8"?>
 const EXPORT_FORMAT_FLAGS: Record<string, string> = {
   stl: 'binstl',
   dxf: 'dxf',
+  off: 'off',
 };
 
 /**
@@ -189,9 +191,17 @@ class OpenSCADWrapper {
     const exportFormat = EXPORT_FORMAT_FLAGS[data.fileType] ?? 'binstl';
 
     parameters.push(`--export-format=${exportFormat}`);
-    parameters.push(`--enable=manifold`);
-    parameters.push(`--enable=fast-csg`);
-    parameters.push(`--enable=lazy-union`);
+    // OFF must use the color-aware backend, matching preview(). Unknown
+    // formats otherwise inherit the legacy STL default, even for .off paths.
+    if (data.fileType === 'off') {
+      // Force a rendered manifold mesh: lazy-union can emit polygon faces
+      // for a single OFF output even though preview's STL is triangulated.
+      parameters.push('--backend=manifold');
+    } else {
+      parameters.push(`--enable=manifold`);
+      parameters.push(`--enable=fast-csg`);
+      parameters.push(`--enable=lazy-union`);
+    }
 
     return await this.executeOpenscad(data.project, data.fileType, parameters);
   }
@@ -462,29 +472,29 @@ class OpenSCADWrapper {
           const zip = await response.blob();
           const files = await new ZipReader(new BlobReader(zip)).getEntries();
 
-          await Promise.all(
-            files
-              .filter((f) => f.directory === false)
-              .map(async (f) => {
-                const writer = new Uint8ArrayWriter();
-                const fileName = f.filename;
+          // Keep archive extraction ordered. zip.js resolves entry data
+          // asynchronously, while Emscripten's FS mkdir/write operations are
+          // synchronous. Concurrent entries can otherwise observe the same
+          // missing parent directory and make library mounting intermittent.
+          for (const file of files.filter((f) => f.directory === false)) {
+            const writer = new Uint8ArrayWriter();
+            const fileName = file.filename;
 
-                if (!f.getData) throw new Error('getData is not defined');
+            if (!file.getData) throw new Error('getData is not defined');
 
-                const blob = await f.getData(writer);
-                const path = '/libraries/' + library.name + '/' + fileName;
+            const blob = await file.getData(writer);
+            const path = '/libraries/' + library.name + '/' + fileName;
 
-                const pathParts = path.split('/');
-                pathParts.pop();
-                const dir = pathParts.join('/');
+            const pathParts = path.split('/');
+            pathParts.pop();
+            const dir = pathParts.join('/');
 
-                if (dir && !this.fileExists(instance, dir)) {
-                  this.createDirectoryRecursive(instance, dir);
-                }
+            if (dir && !this.fileExists(instance, dir)) {
+              this.createDirectoryRecursive(instance, dir);
+            }
 
-                instance.FS.writeFile(path, new Int8Array(blob));
-              }),
-          );
+            instance.FS.writeFile(path, new Int8Array(blob));
+          }
         } catch (error) {
           throw new Error(
             `Failed to load OpenSCAD library ${library.name}: ` +
@@ -510,8 +520,24 @@ class OpenSCADWrapper {
       exitCode = instance.callMain(args);
     } catch (error) {
       throw new OpenSCADError(
-        'Adam exited with an error' +
+        'Brepia could not complete the OpenSCAD compilation' +
           (error instanceof Error ? ': ' + error.message : ''),
+        entrypoint.content,
+        this.log.stdErr,
+      );
+    }
+
+    // WASM OpenSCAD can return exit 0 and produce a partial file after
+    // reporting fatal errors or silently discarding 2D geometry in a 3D model.
+    const invalid3dDiagnostics = openScadInvalid3dDiagnostics(
+      this.log.stdErr.join('\n'),
+    );
+    if (invalid3dDiagnostics.length > 0) {
+      throw new OpenSCADError(
+        'OpenSCAD reported a modeling error (exit code ' +
+          exitCode +
+          '): ' +
+          invalid3dDiagnostics[0],
         entrypoint.content,
         this.log.stdErr,
       );
@@ -522,9 +548,14 @@ class OpenSCADWrapper {
         output = instance.FS.readFile(outputFile, { encoding: 'binary' });
       } catch (error) {
         if (error instanceof Error) {
-          throw new Error('Adam cannot read created file: ' + error.message);
+          throw new Error(
+            'OpenSCAD finished, but Brepia could not read the generated file: ' +
+              error.message,
+          );
         } else {
-          throw new Error('Adam cannot read created file');
+          throw new Error(
+            'OpenSCAD finished, but Brepia could not read the generated file',
+          );
         }
       }
 
@@ -537,7 +568,7 @@ class OpenSCADWrapper {
       }
     } else {
       throw new OpenSCADError(
-        'Adam did not exit correctly',
+        `OpenSCAD could not generate the model (exit code ${exitCode}). Check the OpenSCAD diagnostics.`,
         entrypoint.content,
         this.log.stdErr,
       );

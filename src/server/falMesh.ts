@@ -584,13 +584,8 @@ export async function handleMeshRequest(req: Request) {
 
     return new Response(
       JSON.stringify({
-        error: {
-          message: 'An unexpected error occurred',
-          details:
-            unexpectedError instanceof Error
-              ? unexpectedError.message
-              : String(unexpectedError),
-        },
+        // Internal exception details belong in server logs, never in API responses.
+        error: { message: 'An unexpected error occurred' },
       }),
       {
         status: 500,
@@ -1400,7 +1395,7 @@ async function submitPreviewJob(
     const allImages = [...(images || []), ...meshImages];
 
     const imageGuidance =
-      'You are generating a fully textured and rendered 3D model. Output one centered 3D model or multiple centered objects, no text.  Plain white background (or an empty background which provides optimal contrast with the textures of the 3D model) , neutral lighting, and a soft shadow directly under the 3D model. Keep the entire object fully in-frame with 5–10% padding; no cropping. Make sure the description strongly impacts the form and shape of the 3D Model not just the surface texture';
+      'You are generating a fully textured and rendered 3D model. Output one centered 3D model or multiple centered objects, no text.  Plain white background (or an empty background which provides optimal contrast with the textures of the 3D model) , neutral lighting, and a soft shadow-sm directly under the 3D model. Keep the entire object fully in-frame with 5–10% padding; no cropping. Make sure the description strongly impacts the form and shape of the 3D Model not just the surface texture';
 
     // If text exists, we generate an image from 4o then use that image to generate a mesh
     if (text && text.trim() !== '') {

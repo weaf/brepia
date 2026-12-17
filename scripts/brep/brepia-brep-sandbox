@@ -23,7 +23,7 @@ mkdir -p "$OUTPUT"
 OUTPUT="$(cd "$OUTPUT" && pwd -P)"
 
 PODMAN_BIN="${BREPIA_PODMAN_BIN:-podman}"
-IMAGE="${BREPIA_BREP_IMAGE:-localhost/brepia-brep:build123d-0.11.1}"
+IMAGE="${BREPIA_BREP_IMAGE:-localhost/brepia-brep:build123d-0.13.0}"
 MEMORY="${BREPIA_BREP_MEMORY:-2g}"
 CPUS="${BREPIA_BREP_CPUS:-2}"
 PIDS_LIMIT="${BREPIA_BREP_PIDS_LIMIT:-128}"

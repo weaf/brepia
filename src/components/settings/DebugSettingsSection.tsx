@@ -87,7 +87,7 @@ export function DebugSettingsSection() {
             <Button
               type="button"
               variant="dark"
-              className="flex-shrink-0 gap-2 rounded-full font-light"
+              className="shrink-0 gap-2 rounded-full font-light"
             >
               <Bug className="h-4 w-4" />
               Open
@@ -155,7 +155,7 @@ export function DebugSettingsSection() {
                             <span className="text-adam-neutral-300">
                               {formatTime(entry.at)}
                             </span>
-                            <span className="min-w-0 break-words text-adam-neutral-100">
+                            <span className="min-w-0 wrap-break-word text-adam-neutral-100">
                               {entry.event}
                               {entry.persisted !== undefined
                                 ? ` persisted=${valueLabel(entry.persisted)}`

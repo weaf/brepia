@@ -5,6 +5,7 @@ import {
   opencodeApiUrl,
 } from './opencode';
 import {
+  getConversationAgentSession,
   recordConversationAgentSession,
   recordConversationAgentTurn,
   type ConversationAgentSessionInput,
@@ -66,6 +67,21 @@ function agentFromModel(model: string): ConversationAgentKind | null {
   }
   if (model.startsWith('agent/codex/')) return 'codex';
   return null;
+}
+
+function decodeAcpSessionMarker(
+  toolCallId: string,
+): { agent: ConversationAgentKind; sessionId: string } | null {
+  const [prefix, rawAgent, encodedSession] = toolCallId.split('.', 4);
+  if (
+    prefix !== 'acp-agent-session' ||
+    (rawAgent !== 'opencode' && rawAgent !== 'codex') ||
+    !encodedSession
+  ) {
+    return null;
+  }
+  const sessionId = Buffer.from(encodedSession, 'base64url').toString('utf8');
+  return sessionId ? { agent: rawAgent, sessionId } : null;
 }
 
 function decodeCliSessionMarker(
@@ -145,8 +161,13 @@ function discoverAgentTurn(
   let agent = modelAgent;
   let transport: ConversationAgentTransport;
   let sessionId: string | null;
+  const acpSession = decodeAcpSessionMarker(part.toolCallId);
   const cliSession = decodeCliSessionMarker(part.toolCallId);
-  if (cliSession) {
+  if (acpSession) {
+    agent = acpSession.agent;
+    transport = 'acp';
+    sessionId = acpSession.sessionId;
+  } else if (cliSession) {
     agent = cliSession.agent;
     transport = 'cli';
     sessionId = cliSession.sessionId;
@@ -332,6 +353,17 @@ export async function syncConversationAgentHistory(
 
   let sessionsUpdated = 0;
   for (const turn of latestByAgent.values()) {
+    const existing = await getConversationAgentSession(
+      conversationId,
+      turn.agent,
+    );
+    if (
+      existing?.transport === 'acp' &&
+      (existing.legacySessionId === turn.sessionId ||
+        existing.sessionId === turn.sessionId)
+    ) {
+      continue;
+    }
     await recordSession(latestSessionInput(conversationId, turn));
     sessionsUpdated += 1;
   }

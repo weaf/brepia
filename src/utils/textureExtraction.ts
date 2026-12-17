@@ -22,6 +22,13 @@ export interface TextureExtractionResult {
   };
 }
 
+type TextureImage = CanvasImageSource & {
+  width?: number;
+  height?: number;
+  naturalWidth?: number;
+  naturalHeight?: number;
+};
+
 /**
  * Extract a THREE.js texture to a Blob in optimized format
  * Uses performance optimizations for large textures
@@ -44,14 +51,15 @@ async function textureToBlob(
       // Determine canvas size - handle various image sources
       let width = 512;
       let height = 512;
+      const image = texture.image as TextureImage | undefined;
 
-      if (texture.image) {
-        if (texture.image.width && texture.image.height) {
-          width = texture.image.width;
-          height = texture.image.height;
-        } else if (texture.image.naturalWidth && texture.image.naturalHeight) {
-          width = texture.image.naturalWidth;
-          height = texture.image.naturalHeight;
+      if (image) {
+        if (image.width && image.height) {
+          width = image.width;
+          height = image.height;
+        } else if (image.naturalWidth && image.naturalHeight) {
+          width = image.naturalWidth;
+          height = image.naturalHeight;
         }
       }
 
@@ -75,9 +83,9 @@ async function textureToBlob(
       const quality = isAlbedo ? 0.85 : 0.8; // Good quality but faster than 1.0
 
       // Method 1: Try direct image drawing (most common case)
-      if (texture.image instanceof HTMLImageElement) {
-        if (texture.image.complete && texture.image.naturalWidth > 0) {
-          ctx.drawImage(texture.image, 0, 0, width, height);
+      if (image instanceof HTMLImageElement) {
+        if (image.complete && image.naturalWidth > 0) {
+          ctx.drawImage(image, 0, 0, width, height);
 
           // Convert canvas to blob with optimized settings
           canvas.toBlob(
@@ -97,8 +105,8 @@ async function textureToBlob(
           );
           return;
         } else {
-          texture.image.onload = () => {
-            ctx.drawImage(texture.image, 0, 0, width, height);
+          image.onload = () => {
+            ctx.drawImage(image, 0, 0, width, height);
             canvas.toBlob(
               (blob) => {
                 if (blob) {
@@ -115,7 +123,7 @@ async function textureToBlob(
               quality,
             );
           };
-          texture.image.onerror = () => {
+          image.onerror = () => {
             reject(new Error(`[${textureName}] Image failed to load`));
           };
           return;
@@ -123,8 +131,8 @@ async function textureToBlob(
       }
 
       // Method 2: Canvas source
-      if (texture.image instanceof HTMLCanvasElement) {
-        ctx.drawImage(texture.image, 0, 0, width, height);
+      if (image instanceof HTMLCanvasElement) {
+        ctx.drawImage(image, 0, 0, width, height);
 
         canvas.toBlob(
           (blob) => {
@@ -143,8 +151,8 @@ async function textureToBlob(
       }
 
       // Method 3: ImageData source
-      if (texture.image instanceof ImageData) {
-        ctx.putImageData(texture.image, 0, 0);
+      if (image instanceof ImageData) {
+        ctx.putImageData(image, 0, 0);
 
         canvas.toBlob(
           (blob) => {
@@ -283,14 +291,18 @@ export async function extractPBRTextures(
           ) => {
             if (!extractedTextures[key]) {
               // Check texture size to avoid processing extremely large textures
-              const image = texture.image;
+              const image = texture.image as TextureImage | undefined;
+              const imageWidth = image?.width;
+              const imageHeight = image?.height;
               if (
                 image &&
-                (image.width > MAX_INDIVIDUAL_TEXTURE_SIZE ||
-                  image.height > MAX_INDIVIDUAL_TEXTURE_SIZE)
+                imageWidth !== undefined &&
+                imageHeight !== undefined &&
+                (imageWidth > MAX_INDIVIDUAL_TEXTURE_SIZE ||
+                  imageHeight > MAX_INDIVIDUAL_TEXTURE_SIZE)
               ) {
                 console.warn(
-                  `[TextureExtraction] Skipping ${key} texture due to large size: ${image.width}x${image.height}`,
+                  `[TextureExtraction] Skipping ${key} texture due to large size: ${imageWidth}x${imageHeight}`,
                 );
                 return false;
               }

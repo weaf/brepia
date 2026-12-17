@@ -205,14 +205,14 @@ function ModelDropdown({
             </span>
           </span>
           <ChevronDown
-            className={`ml-1 h-4 w-4 flex-shrink-0 opacity-70 transition-transform duration-200 ${
+            className={`ml-1 h-4 w-4 shrink-0 opacity-70 transition-transform duration-200 ${
               isDropdownOpen ? 'rotate-180' : ''
             }`}
           />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
-        className="flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-1 overflow-y-auto rounded-lg bg-adam-neutral-700 p-1 [max-height:min(340px,var(--radix-dropdown-menu-content-available-height))]"
+        className="flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-1 overflow-y-auto rounded-lg bg-adam-neutral-700 p-1 max-h-[min(340px,var(--radix-dropdown-menu-content-available-height))]"
         align="end"
         onCloseAutoFocus={(event) => {
           if (openedWithPointerRef.current) {

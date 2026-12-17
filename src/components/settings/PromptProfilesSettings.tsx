@@ -619,7 +619,7 @@ function ProfileEditor({
             value={promptTemplate}
             onChange={(e) => setPromptTemplate(e.target.value)}
             rows={12}
-            className="w-full resize-y rounded-lg border border-adam-neutral-700 bg-adam-background-1 p-3 font-mono text-xs leading-relaxed text-adam-neutral-200 placeholder:text-adam-neutral-500 focus:border-adam-blue/50 focus:outline-none focus:ring-1 focus:ring-adam-blue/20"
+            className="w-full resize-y rounded-lg border border-adam-neutral-700 bg-adam-background-1 p-3 font-mono text-xs leading-relaxed text-adam-neutral-200 placeholder:text-adam-neutral-500 focus:border-adam-blue/50 focus:outline-hidden focus:ring-1 focus:ring-adam-blue/20"
           />
         </div>
 

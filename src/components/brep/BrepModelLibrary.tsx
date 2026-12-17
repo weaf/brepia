@@ -213,7 +213,7 @@ export function BrepModelLibrary() {
                   key={template.templateId}
                   className="flex min-h-64 flex-col overflow-hidden rounded-xl border border-adam-neutral-700 bg-adam-bg-secondary-dark"
                 >
-                  <div className="aspect-[16/9] w-full overflow-hidden border-b border-adam-neutral-700 bg-adam-neutral-900">
+                  <div className="aspect-video w-full overflow-hidden border-b border-adam-neutral-700 bg-adam-neutral-900">
                     {template.previewUrl ? (
                       <img
                         src={template.previewUrl}
@@ -321,7 +321,7 @@ export function BrepModelLibrary() {
                       params: { id: conversation.id },
                     })
                   }
-                  className="hover:border-adam-neutral-600 group flex min-h-32 flex-col rounded-xl border border-adam-neutral-700 bg-adam-bg-secondary-dark p-4 text-left transition-colors hover:bg-adam-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-adam-blue"
+                  className="hover:border-adam-neutral-600 group flex min-h-32 flex-col rounded-xl border border-adam-neutral-700 bg-adam-bg-secondary-dark p-4 text-left transition-colors hover:bg-adam-neutral-900 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-adam-blue"
                 >
                   <div className="flex w-full items-start justify-between gap-3">
                     <Box className="mt-0.5 h-5 w-5 shrink-0 text-adam-blue" />

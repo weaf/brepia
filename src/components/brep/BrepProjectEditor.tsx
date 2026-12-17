@@ -493,7 +493,9 @@ export function BrepProjectEditorProvider({
 
   const exportGrasshopperGhx = useCallback(async () => {
     if (!activeRevisionId) {
-      setError('Grasshopper GHX export requires an active immutable BRep revision.');
+      setError(
+        'Grasshopper GHX export requires an active immutable BRep revision.',
+      );
       return;
     }
     if (dirty || exporting || saving || sourceSaving) return;
@@ -511,7 +513,9 @@ export function BrepProjectEditorProvider({
     } catch (reason) {
       if (mountedRef.current) {
         setError(
-          reason instanceof Error ? reason.message : 'Grasshopper GHX export failed.',
+          reason instanceof Error
+            ? reason.message
+            : 'Grasshopper GHX export failed.',
         );
       }
     } finally {
@@ -576,7 +580,9 @@ export function BrepProjectEditorProvider({
       revisionActionId,
       selectRevision: (id) => runRevisionAction(id, onSelectRevision),
       renameRevision: (id, label) =>
-        runRevisionAction(id, (revisionId) => onRenameRevision(revisionId, label)),
+        runRevisionAction(id, (revisionId) =>
+          onRenameRevision(revisionId, label),
+        ),
       restoreRevision: (id) => runRevisionAction(id, onRestoreRevision),
       deleteRevision: (id) => runRevisionAction(id, onDeleteRevision),
     }),
@@ -635,7 +641,7 @@ export function BrepProjectViewerPanel({
   }, [geometry]);
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-adam-neutral-700">
+    <div className="bg-adam-neutral-700 relative h-full w-full overflow-hidden">
       {geometry ? (
         <ThreeScene
           geometry={geometry}
@@ -644,17 +650,17 @@ export function BrepProjectViewerPanel({
           backgroundColor={isMobile ? '#212121' : undefined}
         />
       ) : (
-        <div className="flex h-full items-center justify-center text-sm text-adam-text-secondary">
+        <div className="text-adam-text-secondary flex h-full items-center justify-center text-sm">
           {loading ? 'Preparing native BRep…' : 'No BRep geometry available.'}
         </div>
       )}
       {loading && geometry ? (
-        <div className="pointer-events-none absolute left-3 top-3 rounded-full bg-black/55 px-3 py-1 text-xs text-white">
+        <div className="pointer-events-none absolute top-3 left-3 rounded-full bg-black/55 px-3 py-1 text-xs text-white">
           Updating preview…
         </div>
       ) : null}
       {error ? (
-        <div className="absolute left-3 right-3 top-3 rounded-lg border border-destructive bg-adam-bg-secondary-dark/95 p-3 text-sm text-destructive">
+        <div className="border-destructive bg-adam-bg-secondary-dark/95 text-destructive absolute top-3 right-3 left-3 rounded-lg border p-3 text-sm">
           {error}
         </div>
       ) : null}
@@ -678,34 +684,34 @@ function BrepProjectFilesPanel() {
       <Collapsible
         open={open}
         onOpenChange={setOpen}
-        className="border-b border-adam-neutral-700/60 pb-4"
+        className="border-adam-neutral-700/60 border-b pb-4"
       >
         <CollapsibleTrigger
           aria-label={`${open ? 'Collapse' : 'Expand'} BRep project files`}
-          className="group flex w-full items-center justify-between gap-2 rounded-md py-1 text-xs font-semibold text-adam-text-primary transition-colors focus:outline-none"
+          className="group text-adam-text-primary flex w-full items-center justify-between gap-2 rounded-md py-1 text-xs font-semibold transition-colors focus:outline-hidden"
         >
           <span className="flex min-w-0 items-center gap-2">
             <span>Project files</span>
-            <span className="text-[10px] text-adam-neutral-400">1</span>
+            <span className="text-adam-neutral-400 text-[10px]">1</span>
           </span>
           <ChevronDown
-            className={`h-3.5 w-3.5 text-adam-neutral-400 transition-all duration-200 group-hover:text-adam-text-primary ${open ? 'rotate-180' : ''}`}
+            className={`text-adam-neutral-400 group-hover:text-adam-text-primary h-3.5 w-3.5 transition-all duration-200 ${open ? 'rotate-180' : ''}`}
           />
         </CollapsibleTrigger>
         <CollapsibleContent>
-          <p className="mt-2 text-[10px] text-adam-neutral-400">
+          <p className="text-adam-neutral-400 mt-2 text-[10px]">
             1 canonical source file
           </p>
           <button
             type="button"
             onClick={() => setDialogOpen(true)}
-            className="mt-2 flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-adam-neutral-300 transition-colors hover:bg-adam-neutral-800 hover:text-adam-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-adam-neutral-500"
+            className="text-adam-neutral-300 hover:bg-adam-neutral-800 hover:text-adam-text-primary focus-visible:ring-adam-neutral-500 mt-2 flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors focus-visible:ring-1 focus-visible:outline-hidden"
           >
             <FileCode2 className="h-3.5 w-3.5 shrink-0" />
             <span className="min-w-0 flex-1 truncate font-mono">
               project.brep.json
             </span>
-            <span className="shrink-0 rounded-full border border-adam-neutral-600 px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide text-adam-neutral-300">
+            <span className="border-adam-neutral-600 text-adam-neutral-300 shrink-0 rounded-full border px-1.5 py-0.5 text-[9px] font-medium tracking-wide uppercase">
               Canonical
             </span>
           </button>
@@ -713,9 +719,9 @@ function BrepProjectFilesPanel() {
       </Collapsible>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="flex max-h-[90dvh] w-[calc(100vw-2rem)] max-w-4xl flex-col gap-4 bg-adam-bg-secondary-dark p-4 sm:p-6">
+        <DialogContent className="bg-adam-bg-secondary-dark flex max-h-[90dvh] w-[calc(100vw-2rem)] max-w-4xl flex-col gap-4 p-4 sm:p-6">
           <DialogHeader>
-            <DialogTitle className="flex min-w-0 items-center gap-2 text-adam-text-primary">
+            <DialogTitle className="text-adam-text-primary flex min-w-0 items-center gap-2">
               <FileCode2 className="h-4 w-4 shrink-0" />
               <span className="truncate font-mono text-sm sm:text-base">
                 project.brep.json
@@ -733,7 +739,7 @@ function BrepProjectFilesPanel() {
             value={sourceJson}
             readOnly
             spellCheck={false}
-            className="min-h-[55dvh] w-full resize-none overflow-auto whitespace-pre rounded-md border border-adam-neutral-700 bg-adam-background-1 p-3 font-mono text-xs leading-5 text-adam-text-primary outline-none"
+            className="border-adam-neutral-700 bg-adam-background-1 text-adam-text-primary min-h-[55dvh] w-full resize-none overflow-auto rounded-md border p-3 font-mono text-xs leading-5 whitespace-pre outline-hidden"
           />
         </DialogContent>
       </Dialog>
@@ -771,21 +777,21 @@ function RevisionHistory() {
     <Collapsible
       open={open}
       onOpenChange={setOpen}
-      className="border-t border-adam-neutral-700/60 pt-3"
+      className="border-adam-neutral-700/60 border-t pt-3"
     >
       <CollapsibleTrigger asChild>
         <button
           type="button"
-          className="group flex w-full items-center justify-between gap-2 rounded-md py-1 text-xs font-semibold text-adam-text-primary transition-colors focus:outline-none"
+          className="group text-adam-text-primary flex w-full items-center justify-between gap-2 rounded-md py-1 text-xs font-semibold transition-colors focus:outline-hidden"
         >
           <span className="flex items-center gap-2">
             Revision history
-            <span className="text-[10px] text-adam-neutral-400">
+            <span className="text-adam-neutral-400 text-[10px]">
               {revisions.length}
             </span>
           </span>
           <ChevronDown
-            className={`h-3.5 w-3.5 text-adam-neutral-400 transition-all duration-200 group-hover:text-adam-text-primary ${open ? 'rotate-180' : ''}`}
+            className={`text-adam-neutral-400 group-hover:text-adam-text-primary h-3.5 w-3.5 transition-all duration-200 ${open ? 'rotate-180' : ''}`}
           />
         </button>
       </CollapsibleTrigger>
@@ -800,7 +806,7 @@ function RevisionHistory() {
             return (
               <div
                 key={revision.id}
-                className="flex min-w-0 items-center gap-1 rounded-lg border border-adam-neutral-700 bg-adam-neutral-900/40 p-1"
+                className="border-adam-neutral-700 bg-adam-neutral-900/40 flex min-w-0 items-center gap-1 rounded-lg border p-1"
               >
                 {isEditing ? (
                   <>
@@ -811,7 +817,10 @@ function RevisionHistory() {
                       aria-label={`Rename ${revision.label}`}
                       placeholder={revision.label}
                       onChange={(event) =>
-                        setEditing({ id: revision.id, value: event.target.value })
+                        setEditing({
+                          id: revision.id,
+                          value: event.target.value,
+                        })
                       }
                       onKeyDown={(event) => {
                         if (event.key === 'Enter') {
@@ -822,7 +831,7 @@ function RevisionHistory() {
                           setEditing(null);
                         }
                       }}
-                      className="h-8 min-w-0 flex-1 rounded-md border border-adam-neutral-700 bg-adam-neutral-950 px-2 text-xs text-adam-text-primary outline-none focus:border-adam-blue"
+                      className="border-adam-neutral-700 bg-adam-neutral-950 text-adam-text-primary focus:border-adam-blue h-8 min-w-0 flex-1 rounded-md border px-2 text-xs outline-hidden"
                     />
                     <Button
                       type="button"
@@ -862,7 +871,7 @@ function RevisionHistory() {
                           {active ? ' · Active' : ''}
                         </span>
                         {revision.name ? (
-                          <span className="block truncate text-[10px] text-adam-neutral-500">
+                          <span className="text-adam-neutral-500 block truncate text-[10px]">
                             {revision.label}
                           </span>
                         ) : null}
@@ -872,12 +881,15 @@ function RevisionHistory() {
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="h-8 w-8 shrink-0 text-adam-text-tertiary"
+                      className="text-adam-text-tertiary h-8 w-8 shrink-0"
                       aria-label={`Rename ${revision.label}`}
                       title="Rename revision"
                       disabled={!!revisionActionId || sourceSaving}
                       onClick={() =>
-                        setEditing({ id: revision.id, value: revision.name ?? '' })
+                        setEditing({
+                          id: revision.id,
+                          value: revision.name ?? '',
+                        })
                       }
                     >
                       <Pencil className="h-3.5 w-3.5" />
@@ -898,9 +910,11 @@ function RevisionHistory() {
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="h-8 w-8 shrink-0 text-adam-text-tertiary hover:text-destructive"
+                          className="text-adam-text-tertiary hover:text-destructive h-8 w-8 shrink-0"
                           aria-label={`Delete ${displayLabel}`}
-                          disabled={active || !!revisionActionId || sourceSaving}
+                          disabled={
+                            active || !!revisionActionId || sourceSaving
+                          }
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>
@@ -911,10 +925,11 @@ function RevisionHistory() {
                             Delete {displayLabel}?
                           </AlertDialogTitle>
                           <AlertDialogDescription>
-                            This removes the revision from the project revision list.
-                            Its immutable lineage record is retained internally so
-                            historical AI branches and retries cannot be corrupted.
-                            The active revision cannot be deleted.
+                            This removes the revision from the project revision
+                            list. Its immutable lineage record is retained
+                            internally so historical AI branches and retries
+                            cannot be corrupted. The active revision cannot be
+                            deleted.
                           </AlertDialogDescription>
                         </AlertDialogHeader>
                         <AlertDialogFooter>
@@ -983,14 +998,14 @@ function BrepExportBar() {
   };
 
   return (
-    <div className="flex flex-col gap-3 border-t border-adam-neutral-700 px-4 py-4 lg:gap-4 lg:px-6 lg:py-6">
+    <div className="border-adam-neutral-700 flex flex-col gap-3 border-t px-4 py-4 lg:gap-4 lg:px-6 lg:py-6">
       <div className="flex">
         <Button
           type="button"
           onClick={handleDownload}
           disabled={!selectedAvailable}
           aria-label={`download ${selectedFormat.toUpperCase()} file`}
-          className="h-11 flex-1 rounded-r-none bg-adam-neutral-50 text-adam-neutral-800 hover:bg-adam-neutral-100 hover:text-adam-neutral-900 lg:h-12"
+          className="bg-adam-neutral-50 text-adam-neutral-800 hover:bg-adam-neutral-100 hover:text-adam-neutral-900 h-11 flex-1 rounded-r-none lg:h-12"
         >
           <Download className="mr-2 h-4 w-4" />
           {exporting && selectedFormat !== 'brep'
@@ -1002,52 +1017,52 @@ function BrepExportBar() {
             <Button
               type="button"
               aria-label="select BRep download format"
-              className="h-11 w-11 rounded-l-none border-l border-adam-neutral-300 bg-adam-neutral-50 p-0 text-adam-neutral-800 hover:bg-adam-neutral-100 hover:text-adam-neutral-900 lg:h-12 lg:w-12"
+              className="border-adam-neutral-300 bg-adam-neutral-50 text-adam-neutral-800 hover:bg-adam-neutral-100 hover:text-adam-neutral-900 h-11 w-11 rounded-l-none border-l p-0 lg:h-12 lg:w-12"
             >
               <ChevronUp className="h-4 w-4" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent
             align="end"
-            className="w-64 border-none bg-adam-neutral-800 shadow-md"
+            className="bg-adam-neutral-800 w-64 border-none shadow-md"
           >
             <DropdownMenuItem
               onClick={() => setSelectedFormat('step')}
               disabled={!nativeArtifactAvailable}
-              className="cursor-pointer text-adam-text-primary"
+              className="text-adam-text-primary cursor-pointer"
             >
               <span className="text-sm">.STEP</span>
-              <span className="ml-3 text-xs text-adam-text-primary/60">
+              <span className="text-adam-text-primary/60 ml-3 text-xs">
                 Native CAD exchange
               </span>
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() => setSelectedFormat('3dm')}
               disabled={!nativeArtifactAvailable}
-              className="cursor-pointer text-adam-text-primary"
+              className="text-adam-text-primary cursor-pointer"
             >
               <span className="text-sm">.3DM</span>
-              <span className="ml-3 text-xs text-adam-text-primary/60">
+              <span className="text-adam-text-primary/60 ml-3 text-xs">
                 Rhino interoperability
               </span>
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() => setSelectedFormat('brep')}
               disabled={!brepAvailable}
-              className="cursor-pointer text-adam-text-primary"
+              className="text-adam-text-primary cursor-pointer"
             >
               <span className="text-sm">.BREP JSON</span>
-              <span className="ml-3 text-xs text-adam-text-primary/60">
+              <span className="text-adam-text-primary/60 ml-3 text-xs">
                 Canonical Brepia project
               </span>
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() => setSelectedFormat('ghx')}
               disabled={!ghxAvailable}
-              className="cursor-pointer text-adam-text-primary"
+              className="text-adam-text-primary cursor-pointer"
             >
               <span className="text-sm">.GHX</span>
-              <span className="ml-3 text-xs text-adam-text-primary/60">
+              <span className="text-adam-text-primary/60 ml-3 text-xs">
                 Editable Grasshopper model
               </span>
             </DropdownMenuItem>
@@ -1055,7 +1070,7 @@ function BrepExportBar() {
         </DropdownMenu>
       </div>
       {dirty ? (
-        <p className="text-[10px] text-adam-neutral-400">
+        <p className="text-adam-neutral-400 text-[10px]">
           Save the parameter draft before exporting the canonical BRep project
           package or Grasshopper GHX. STEP and 3DM can still export the current
           preview values.
@@ -1094,9 +1109,9 @@ export function BrepProjectParametersPanel() {
   const parameterEditingDisabled = saving || sourceSaving || exporting;
 
   return (
-    <div className="flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden break-words border-l border-gray-200/20 bg-adam-bg-secondary-dark text-adam-text-primary dark:border-gray-800">
-      <div className="flex h-12 shrink-0 items-center justify-between border-b border-adam-neutral-700 bg-gradient-to-r from-adam-bg-secondary-dark to-adam-bg-secondary-dark/95 px-4 py-3 lg:h-14 lg:px-6 lg:py-6">
-        <span className="text-base font-semibold tracking-tight text-adam-text-primary lg:text-lg">
+    <div className="bg-adam-bg-secondary-dark text-adam-text-primary flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden border-l border-gray-200/20 wrap-break-word dark:border-gray-800">
+      <div className="border-adam-neutral-700 from-adam-bg-secondary-dark to-adam-bg-secondary-dark/95 flex h-12 shrink-0 items-center justify-between border-b bg-linear-to-r px-4 py-3 lg:h-14 lg:px-6 lg:py-6">
+        <span className="text-adam-text-primary text-base font-semibold tracking-tight lg:text-lg">
           Parameters
         </span>
         <Button
@@ -1104,7 +1119,7 @@ export function BrepProjectParametersPanel() {
           variant="ghost"
           title="Re-evaluate native BRep preview"
           aria-label="Re-evaluate native BRep preview"
-          className="h-8 w-8 rounded-full p-0 text-adam-text-primary transition-colors [@media(hover:hover)]:hover:bg-adam-neutral-950 [@media(hover:hover)]:hover:text-adam-neutral-10"
+          className="text-adam-text-primary [@media(hover:hover)]:hover:bg-adam-neutral-950 [@media(hover:hover)]:hover:text-adam-neutral-10 h-8 w-8 rounded-full p-0 transition-colors"
           onClick={reEvaluate}
           disabled={saving || sourceSaving || exporting}
         >
@@ -1118,7 +1133,7 @@ export function BrepProjectParametersPanel() {
             <BrepProjectFilesPanel />
           </div>
 
-          <div className="mb-4 border-b border-adam-neutral-700/60 pb-4 lg:mb-6">
+          <div className="border-adam-neutral-700/60 mb-4 border-b pb-4 lg:mb-6">
             <BrepProjectDefinitionEditor
               key={`definition:${activeRevisionId ?? project.id}`}
               project={project}
@@ -1131,16 +1146,16 @@ export function BrepProjectParametersPanel() {
           <Collapsible open={parametersOpen} onOpenChange={setParametersOpen}>
             <CollapsibleTrigger
               aria-label={`${parametersOpen ? 'Collapse' : 'Expand'} BRep parameters`}
-              className="group flex w-full items-center justify-between gap-2 rounded-md py-1 text-xs font-semibold text-adam-text-primary transition-colors focus:outline-none"
+              className="group text-adam-text-primary flex w-full items-center justify-between gap-2 rounded-md py-1 text-xs font-semibold transition-colors focus:outline-hidden"
             >
               <span className="flex items-center gap-2">
                 Dimensions
-                <span className="text-[10px] text-adam-neutral-400">
+                <span className="text-adam-neutral-400 text-[10px]">
                   {project.parameters.length}
                 </span>
               </span>
               <ChevronDown
-                className={`h-3.5 w-3.5 text-adam-neutral-400 transition-all duration-200 group-hover:text-adam-text-primary ${parametersOpen ? 'rotate-180' : ''}`}
+                className={`text-adam-neutral-400 group-hover:text-adam-text-primary h-3.5 w-3.5 transition-all duration-200 ${parametersOpen ? 'rotate-180' : ''}`}
               />
             </CollapsibleTrigger>
             <CollapsibleContent>
@@ -1161,14 +1176,14 @@ export function BrepProjectParametersPanel() {
                     >
                       <label
                         htmlFor={inputId}
-                        className="min-w-0 truncate text-adam-neutral-300"
+                        className="text-adam-neutral-300 min-w-0 truncate"
                       >
                         {parameter.label}
                       </label>
                       <input
                         id={inputId}
                         aria-label={`${parameter.label} value`}
-                        className="h-9 w-full rounded-lg border border-adam-neutral-700 bg-adam-neutral-900 px-2 text-adam-text-primary outline-none focus:border-adam-blue-dark"
+                        className="border-adam-neutral-700 bg-adam-neutral-900 text-adam-text-primary focus:border-adam-blue-dark h-9 w-full rounded-lg border px-2 outline-hidden"
                         type="number"
                         min={parameter.min}
                         max={parameter.max}
@@ -1182,17 +1197,17 @@ export function BrepProjectParametersPanel() {
                           )
                         }
                       />
-                      <span className="truncate text-[10px] text-adam-neutral-400">
+                      <span className="text-adam-neutral-400 truncate text-[10px]">
                         {parameter.unit}
                       </span>
                       {hasSliderRange ? (
                         <div className="col-span-3 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 pt-1">
-                          <span className="tabular-nums text-[10px] text-adam-neutral-500">
+                          <span className="text-adam-neutral-500 text-[10px] tabular-nums">
                             {parameter.min}
                           </span>
                           <input
                             aria-label={`${parameter.label} slider`}
-                            className="h-5 w-full cursor-pointer accent-adam-blue disabled:cursor-not-allowed disabled:opacity-50"
+                            className="accent-adam-blue h-5 w-full cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
                             type="range"
                             min={parameter.min}
                             max={parameter.max}
@@ -1206,7 +1221,7 @@ export function BrepProjectParametersPanel() {
                               )
                             }
                           />
-                          <span className="tabular-nums text-[10px] text-adam-neutral-500">
+                          <span className="text-adam-neutral-500 text-[10px] tabular-nums">
                             {parameter.max}
                           </span>
                         </div>
@@ -1221,7 +1236,7 @@ export function BrepProjectParametersPanel() {
           <div className="mt-4 lg:mt-6">
             <Button
               type="button"
-              className="w-full"
+              className="relative z-50 w-full"
               disabled={!dirty || saving || sourceSaving}
               onClick={() => void saveParameters()}
             >
@@ -1231,13 +1246,13 @@ export function BrepProjectParametersPanel() {
                   ? 'Save parameter revision'
                   : 'Parameters saved'}
             </Button>
-            <p className="mt-2 text-[10px] text-adam-neutral-400">
+            <p className="text-adam-neutral-400 mt-2 text-[10px]">
               Parameter changes update the native preview immediately. Save only
               when you want a new immutable source revision.
             </p>
           </div>
 
-          <div className="mt-4 border-t border-adam-neutral-700/60 pt-4 lg:mt-6">
+          <div className="border-adam-neutral-700/60 mt-4 border-t pt-4 lg:mt-6">
             <BrepFeatureEditor
               key={activeRevisionId ?? project.id}
               project={project}
@@ -1247,7 +1262,7 @@ export function BrepProjectParametersPanel() {
               onSaveProject={saveProjectSource}
             />
             {sourceEditingDisabled ? (
-              <p className="mt-2 text-[10px] text-adam-neutral-500">
+              <p className="text-adam-neutral-500 mt-2 text-[10px]">
                 Feature editing is disabled while the current AI turn is
                 streaming.
               </p>
@@ -1259,7 +1274,7 @@ export function BrepProjectParametersPanel() {
           </div>
 
           {error ? (
-            <p className="mt-4 rounded-lg border border-destructive p-3 text-sm text-destructive">
+            <p className="border-destructive text-destructive mt-4 rounded-lg border p-3 text-sm">
               {error}
             </p>
           ) : null}

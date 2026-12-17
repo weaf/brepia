@@ -128,7 +128,7 @@ export function ChatTitle({
                   className={cn(
                     'h-8 w-full bg-transparent px-2 text-left text-[17px] font-medium leading-tight tracking-tight text-adam-neutral-10 selection:bg-adam-blue/50 selection:text-white',
                     'rounded-none border-x-0 border-b-2 border-t-0 border-adam-neutral-500',
-                    'focus:border-adam-neutral-500 focus:outline-none focus:ring-0',
+                    'focus:border-adam-neutral-500 focus:outline-hidden focus:ring-0',
                     isParametric && isMobile && 'text-center',
                   )}
                   value={titleInput}

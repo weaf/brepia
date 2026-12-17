@@ -10,7 +10,7 @@ import {
 import { ParameterSlider } from '@/components/parameter/ParameterSlider';
 import { Label } from '@/components/ui/label';
 import { ColorPicker } from '@/components/parameter/ColorPicker';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { ChevronDown } from 'lucide-react';
 
 export function ParameterInput({
   param,
@@ -40,49 +40,57 @@ export function ParameterInput({
     handleCommit(paramState, value);
   };
 
-  // Enum parameters (those with a fixed set of options, e.g. a "View Mode"
-  // of Assembled/Exploded) are a constrained choice — a free-text field lets
-  // you type a value the model can't honor. Render a segmented toggle so the
-  // only thing selectable is a valid option. Takes precedence over the
-  // type-specific branches below.
+  // OpenSCAD Customizer enum options are one constrained choice. Use a native
+  // select so long labels occupy one line and mobile devices get a compact,
+  // touch-friendly system picker instead of wrapping segmented buttons.
   if (paramState.options && paramState.options.length > 0) {
     const options = paramState.options;
     const currentValue = String(paramState.value);
+    const currentOption = options.find(
+      (option) => String(option.value) === currentValue,
+    );
+    const currentLabel = currentOption?.label ?? currentValue;
+
     return (
-      <div className="grid w-full grid-cols-[80px_1fr] items-center gap-3">
+      <div className="grid w-full min-w-0 grid-cols-[80px_minmax(0,1fr)] items-center gap-3">
         <Label
-          // ToggleGroup renders a <div>, which htmlFor can't target, so the
-          // group is associated via aria-labelledby pointing at this id.
-          id={`${paramState.name}-label`}
-          className="overflow-hidden text-ellipsis text-xs font-normal text-adam-neutral-300"
+          htmlFor={paramState.name}
+          className="text-adam-neutral-300 min-w-0 text-xs font-normal"
+          title={paramState.displayName}
         >
           {paramState.displayName}
         </Label>
-        <ToggleGroup
-          type="single"
-          aria-labelledby={`${paramState.name}-label`}
-          value={currentValue}
-          onValueChange={(next) => {
-            // Radix emits '' when the active item is clicked again; ignore it
-            // so a selection can never be cleared into an invalid empty state.
-            if (!next) return;
-            const selected = options.find(
-              (option) => String(option.value) === next,
-            );
-            handleValueCommit(selected ? selected.value : next);
-          }}
-          className="flex w-full flex-wrap justify-start gap-0.5 rounded-lg bg-adam-neutral-900 p-0.5"
-        >
-          {options.map((option) => (
-            <ToggleGroupItem
-              key={String(option.value)}
-              value={String(option.value)}
-              className="h-5 flex-1 rounded-md px-2 text-xs text-adam-neutral-300 transition-colors hover:bg-transparent hover:text-adam-text-primary data-[state=on]:bg-adam-neutral-700 data-[state=on]:font-medium data-[state=on]:text-adam-text-primary data-[state=on]:shadow-sm"
-            >
-              {option.label ?? String(option.value)}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+        <div className="relative min-w-0">
+          <select
+            id={paramState.name}
+            name={paramState.name}
+            aria-label={paramState.displayName}
+            value={currentValue}
+            title={currentLabel}
+            onChange={(event) => {
+              const selected = options.find(
+                (option) => String(option.value) === event.target.value,
+              );
+              if (selected) handleValueCommit(selected.value);
+            }}
+            className="border-adam-neutral-700 bg-adam-neutral-900 text-adam-text-primary hover:border-adam-neutral-500 focus-visible:ring-adam-blue h-9 w-full min-w-0 appearance-none overflow-hidden rounded-md border py-1 pr-8 pl-3 text-xs text-ellipsis whitespace-nowrap transition-colors outline-none focus-visible:ring-2"
+          >
+            {!currentOption && (
+              <option value={currentValue} disabled>
+                {currentValue} (not in options)
+              </option>
+            )}
+            {options.map((option) => (
+              <option key={String(option.value)} value={String(option.value)}>
+                {option.label ?? String(option.value)}
+              </option>
+            ))}
+          </select>
+          <ChevronDown
+            className="text-adam-neutral-400 pointer-events-none absolute top-1/2 right-2.5 h-4 w-4 -translate-y-1/2"
+            aria-hidden="true"
+          />
+        </div>
       </div>
     );
   }
@@ -90,7 +98,7 @@ export function ParameterInput({
     return (
       <div className="grid w-full grid-cols-[80px_1fr] items-center gap-3">
         <Label
-          className="overflow-hidden text-ellipsis text-xs font-normal text-adam-neutral-300"
+          className="text-adam-neutral-300 overflow-hidden text-xs font-normal text-ellipsis"
           htmlFor={paramState.name}
         >
           {paramState.displayName}
@@ -101,12 +109,12 @@ export function ParameterInput({
             onValueChange={handleValueChange}
             onValueCommit={handleValueCommit}
           />
-          <div className="flex flex-shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <Input
               id={paramState.name}
               name={paramState.name}
               autoComplete="off"
-              className="h-6 w-14 rounded-lg bg-adam-neutral-800 px-2 text-left text-xs text-adam-text-primary transition-colors selection:bg-adam-blue/50 selection:text-white focus:outline-none [@media(hover:hover)]:hover:bg-adam-neutral-700"
+              className="bg-adam-neutral-800 text-adam-text-primary selection:bg-adam-blue/50 [@media(hover:hover)]:hover:bg-adam-neutral-700 h-6 w-14 rounded-lg px-2 text-left text-xs transition-colors selection:text-white focus:outline-hidden"
               value={String(paramState.value)}
               onKeyDown={onEnter}
               onChange={(e) => handleValueChange(e.target.value)}
@@ -117,7 +125,7 @@ export function ParameterInput({
                 );
               }}
             />
-            <span className="ml-1 w-6 text-left text-xs text-adam-neutral-300">
+            <span className="text-adam-neutral-300 ml-1 w-6 text-left text-xs">
               {isMeasurementParameter(paramState) ? 'mm' : ''}
             </span>
           </div>
@@ -129,7 +137,7 @@ export function ParameterInput({
     return (
       <div className="grid w-full grid-cols-[80px_1fr] items-center gap-3">
         <Label
-          className="overflow-hidden text-ellipsis text-xs font-normal text-adam-neutral-300"
+          className="text-adam-neutral-300 overflow-hidden text-xs font-normal text-ellipsis"
           htmlFor={paramState.name}
         >
           {paramState.displayName}
@@ -157,7 +165,7 @@ export function ParameterInput({
       return (
         <div className="grid w-full grid-cols-[80px_1fr] items-center gap-3">
           <Label
-            className="overflow-hidden text-ellipsis text-xs font-normal text-adam-neutral-300"
+            className="text-adam-neutral-300 overflow-hidden text-xs font-normal text-ellipsis"
             htmlFor={paramState.name}
             title={paramState.displayName}
           >
@@ -173,7 +181,7 @@ export function ParameterInput({
     return (
       <div className="grid w-full grid-cols-[80px_1fr] items-center gap-3">
         <Label
-          className="overflow-hidden text-ellipsis text-xs font-normal text-adam-neutral-300"
+          className="text-adam-neutral-300 overflow-hidden text-xs font-normal text-ellipsis"
           htmlFor={paramState.name}
         >
           {paramState.displayName}
@@ -182,7 +190,7 @@ export function ParameterInput({
           id={paramState.name}
           name={paramState.name}
           autoComplete="off"
-          className="h-6 w-full min-w-0 rounded-md bg-adam-neutral-800 px-2 text-left text-xs text-adam-text-primary transition-colors selection:bg-adam-blue/50 selection:text-white focus:outline-none [@media(hover:hover)]:hover:bg-adam-neutral-700"
+          className="bg-adam-neutral-800 text-adam-text-primary selection:bg-adam-blue/50 [@media(hover:hover)]:hover:bg-adam-neutral-700 h-6 w-full min-w-0 rounded-md px-2 text-left text-xs transition-colors selection:text-white focus:outline-hidden"
           value={currentValue}
           onChange={(e) => handleValueChange(e.target.value)}
           onFocus={(e) => e.target.select()}
@@ -197,7 +205,7 @@ export function ParameterInput({
       return (
         <div className="grid w-full grid-cols-[80px_1fr] items-start gap-3">
           <Label
-            className="overflow-hidden text-ellipsis pt-2 text-xs font-normal text-adam-neutral-300"
+            className="text-adam-neutral-300 overflow-hidden pt-2 text-xs font-normal text-ellipsis"
             htmlFor={paramState.name}
           >
             {paramState.displayName}
@@ -209,7 +217,7 @@ export function ParameterInput({
                 id={`${paramState.name}-${index}`}
                 name={paramState.name}
                 autoComplete="off"
-                className="h-6 w-full min-w-0 rounded-md bg-adam-neutral-800 px-2 text-left text-xs text-adam-text-primary transition-colors selection:bg-adam-blue/50 selection:text-white focus:outline-none [@media(hover:hover)]:hover:bg-adam-neutral-700"
+                className="bg-adam-neutral-800 text-adam-text-primary selection:bg-adam-blue/50 [@media(hover:hover)]:hover:bg-adam-neutral-700 h-6 w-full min-w-0 rounded-md px-2 text-left text-xs transition-colors selection:text-white focus:outline-hidden"
                 value={String(value)}
                 onKeyDown={onEnter}
                 onFocus={(e) => e.target.select()}
@@ -241,7 +249,7 @@ export function ParameterInput({
       return (
         <div className="grid w-full grid-cols-[80px_1fr] items-start gap-3">
           <Label
-            className="overflow-hidden text-ellipsis pt-2 text-xs font-normal text-adam-neutral-300"
+            className="text-adam-neutral-300 overflow-hidden pt-2 text-xs font-normal text-ellipsis"
             htmlFor={paramState.name}
           >
             {paramState.displayName}
@@ -282,7 +290,7 @@ export function ParameterInput({
                       id={`${paramState.name}-${index}`}
                       name={paramState.name}
                       autoComplete="off"
-                      className="h-6 w-14 rounded-md bg-adam-neutral-800 px-2 text-left text-xs text-adam-text-primary transition-colors selection:bg-adam-blue/50 selection:text-white focus:outline-none [@media(hover:hover)]:hover:bg-adam-neutral-700"
+                      className="bg-adam-neutral-800 text-adam-text-primary selection:bg-adam-blue/50 [@media(hover:hover)]:hover:bg-adam-neutral-700 h-6 w-14 rounded-md px-2 text-left text-xs transition-colors selection:text-white focus:outline-hidden"
                       value={String(value)}
                       onKeyDown={onEnter}
                       onFocus={(e) => e.target.select()}
@@ -311,7 +319,7 @@ export function ParameterInput({
                         handleValueCommit(updatedValue as Parameter['value']);
                       }}
                     />
-                    <span className="w-6 text-left text-xs text-adam-neutral-300">
+                    <span className="text-adam-neutral-300 w-6 text-left text-xs">
                       {isMeasurementParameter(paramState) ? 'mm' : ''}
                     </span>
                   </div>
@@ -328,7 +336,7 @@ export function ParameterInput({
       return (
         <div className="grid w-full grid-cols-[80px_1fr] items-start gap-3">
           <Label
-            className="overflow-hidden text-ellipsis pt-2 text-xs font-normal text-adam-neutral-300"
+            className="text-adam-neutral-300 overflow-hidden pt-2 text-xs font-normal text-ellipsis"
             htmlFor={paramState.name}
           >
             {paramState.displayName}

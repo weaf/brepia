@@ -19,6 +19,7 @@ export const BREP_PROJECT_MAX_NODE_INPUTS = 32;
 export const BREP_PROJECT_MAX_PATTERN_COUNT = 32;
 export const BREP_PROJECT_MAX_RECTANGULAR_PATTERN_INSTANCES = 64;
 export const BREP_PROJECT_MAX_PROFILE_POINTS = 32;
+export const BREP_PROJECT_MAX_CUBIC_BEZIER_SEGMENTS = 16;
 export const BREP_PROJECT_MAX_PROFILE_HOLES = 8;
 export const BREP_PROJECT_MAX_PROFILE_TOTAL_POINTS = 128;
 export const BREP_PROJECT_MAX_ID_CHARS = 64;
@@ -146,6 +147,19 @@ export type BrepClosedPolylineProfile = {
   points: BrepClosedPolylineProfilePoint[];
 };
 
+export type BrepCubicBezierProfileSegment = {
+  control1: BrepClosedPolylineProfilePoint;
+  control2: BrepClosedPolylineProfilePoint;
+  end: BrepClosedPolylineProfilePoint;
+};
+
+export type BrepClosedCubicBezierProfile = {
+  type: 'closedCubicBezier';
+  start: BrepClosedPolylineProfilePoint;
+  segments: BrepCubicBezierProfileSegment[];
+  holes?: never;
+};
+
 export type BrepProfileLoop =
   BrepRectangleProfile | BrepCircleProfile | BrepClosedPolylineProfile;
 
@@ -158,7 +172,8 @@ export type BrepProfileHole = {
 export type BrepProfile =
   | (BrepRectangleProfile & { holes?: BrepProfileHole[] })
   | (BrepCircleProfile & { holes?: BrepProfileHole[] })
-  | (BrepClosedPolylineProfile & { holes?: BrepProfileHole[] });
+  | (BrepClosedPolylineProfile & { holes?: BrepProfileHole[] })
+  | BrepClosedCubicBezierProfile;
 
 export type BrepExtrudeNode = {
   id: string;
@@ -188,6 +203,18 @@ export type BrepSweepNode = {
   type: 'sweep';
   profile: BrepCircleProfile;
   path: BrepPlanarElbow90Path;
+};
+
+export type BrepRectToRoundTransitionNode = {
+  id: string;
+  type: 'rectToRoundTransition';
+  inletWidth: BrepScalar;
+  inletHeight: BrepScalar;
+  outletDiameter: BrepScalar;
+  wallThickness: BrepScalar;
+  length: BrepScalar;
+  outletOffsetX: BrepScalar;
+  outletOffsetY: BrepScalar;
 };
 
 export type BrepTransformNode = {
@@ -278,6 +305,7 @@ export type BrepNode =
   | BrepExtrudeNode
   | BrepRevolveNode
   | BrepSweepNode
+  | BrepRectToRoundTransitionNode
   | BrepTransformNode
   | BrepMirrorNode
   | BrepLinearPatternNode
@@ -920,6 +948,84 @@ function profileLoopPointCount(loop: BrepProfileLoop): number {
   return loop.type === 'closedPolyline' ? loop.points.length : 0;
 }
 
+function normalizeProfilePoint(
+  value: unknown,
+  field: string,
+  parameterIds: ReadonlySet<string>,
+  parameterUnits: ReadonlyMap<string, BrepParameterUnit>,
+): BrepClosedPolylineProfilePoint {
+  if (!isRecord(value)) {
+    throw new BrepProjectError('invalid_node', `${field} must be an object.`);
+  }
+  return {
+    u: normalizeScalar(value.u, `${field}.u`, parameterIds, parameterUnits, [
+      'mm',
+    ]),
+    v: normalizeScalar(value.v, `${field}.v`, parameterIds, parameterUnits, [
+      'mm',
+    ]),
+  };
+}
+
+function normalizeClosedCubicBezierProfile(
+  value: Record<string, unknown>,
+  owner: string,
+  parameterIds: ReadonlySet<string>,
+  parameterUnits: ReadonlyMap<string, BrepParameterUnit>,
+): BrepClosedCubicBezierProfile {
+  if (Object.prototype.hasOwnProperty.call(value, 'holes')) {
+    throw new BrepProjectError(
+      'invalid_node',
+      `${owner} closedCubicBezier profile does not support holes in the bounded first slice.`,
+    );
+  }
+  if (
+    !Array.isArray(value.segments) ||
+    value.segments.length < 1 ||
+    value.segments.length > BREP_PROJECT_MAX_CUBIC_BEZIER_SEGMENTS
+  ) {
+    throw new BrepProjectError(
+      'invalid_node',
+      `${owner} closedCubicBezier profile must contain between 1 and ${BREP_PROJECT_MAX_CUBIC_BEZIER_SEGMENTS} cubic segments.`,
+    );
+  }
+  const start = normalizeProfilePoint(
+    value.start,
+    `${owner} closedCubicBezier profile start`,
+    parameterIds,
+    parameterUnits,
+  );
+  const segments = value.segments.map((segment, index) => {
+    if (!isRecord(segment)) {
+      throw new BrepProjectError(
+        'invalid_node',
+        `${owner} closedCubicBezier profile segment ${index} must be an object.`,
+      );
+    }
+    return {
+      control1: normalizeProfilePoint(
+        segment.control1,
+        `${owner} closedCubicBezier profile segments[${index}].control1`,
+        parameterIds,
+        parameterUnits,
+      ),
+      control2: normalizeProfilePoint(
+        segment.control2,
+        `${owner} closedCubicBezier profile segments[${index}].control2`,
+        parameterIds,
+        parameterUnits,
+      ),
+      end: normalizeProfilePoint(
+        segment.end,
+        `${owner} closedCubicBezier profile segments[${index}].end`,
+        parameterIds,
+        parameterUnits,
+      ),
+    };
+  });
+  return { type: 'closedCubicBezier', start, segments };
+}
+
 function normalizeProfile(
   value: unknown,
   nodeId: string,
@@ -935,6 +1041,20 @@ function normalizeProfile(
   }
 
   const owner = `BRep ${operation} ${nodeId}`;
+  if (value.type === 'closedCubicBezier') {
+    if (operation !== 'extrude') {
+      throw new BrepProjectError(
+        'invalid_node',
+        `BRep ${operation} ${nodeId} does not support closedCubicBezier profiles in the bounded E6 slice.`,
+      );
+    }
+    return normalizeClosedCubicBezierProfile(
+      value,
+      owner,
+      parameterIds,
+      parameterUnits,
+    );
+  }
   const outer = normalizeProfileLoop(
     value,
     owner,
@@ -1205,6 +1325,45 @@ function normalizeNode(
             ['mm'],
           ),
         },
+      };
+    }
+
+    case 'rectToRoundTransition': {
+      const allowedKeys = new Set([
+        'id',
+        'type',
+        'inletWidth',
+        'inletHeight',
+        'outletDiameter',
+        'wallThickness',
+        'length',
+        'outletOffsetX',
+        'outletOffsetY',
+      ]);
+      if (Object.keys(value).some((key) => !allowedKeys.has(key))) {
+        throw new BrepProjectError(
+          'invalid_node',
+          `BRep rectToRoundTransition ${id} contains unsupported fields.`,
+        );
+      }
+      const scalarField = (field: string) =>
+        normalizeScalar(
+          value[field],
+          `BRep rectToRoundTransition ${id} ${field}`,
+          parameterIds,
+          parameterUnits,
+          ['mm'],
+        );
+      return {
+        id,
+        type: 'rectToRoundTransition',
+        inletWidth: scalarField('inletWidth'),
+        inletHeight: scalarField('inletHeight'),
+        outletDiameter: scalarField('outletDiameter'),
+        wallThickness: scalarField('wallThickness'),
+        length: scalarField('length'),
+        outletOffsetX: scalarField('outletOffsetX'),
+        outletOffsetY: scalarField('outletOffsetY'),
       };
     }
 
@@ -1525,6 +1684,7 @@ function nodeDependencies(node: BrepNode): string[] {
     case 'extrude':
     case 'revolve':
     case 'sweep':
+    case 'rectToRoundTransition':
       return [];
     case 'transform':
     case 'mirror':
@@ -1603,6 +1763,7 @@ function validateNodeValueCompatibility(
       case 'extrude':
       case 'revolve':
       case 'sweep':
+      case 'rectToRoundTransition':
         break;
       case 'transform':
       case 'mirror':
@@ -1775,6 +1936,22 @@ export function validateBrepExtrudeProfileValues(
       `BRep extrude ${node.id} depth`,
     );
 
+    if (node.profile.type === 'closedCubicBezier') {
+      const points = [
+        node.profile.start,
+        ...node.profile.segments.flatMap((segment) => [
+          segment.control1,
+          segment.control2,
+          segment.end,
+        ]),
+      ];
+      for (const point of points) {
+        resolveBrepScalar(point.u, parameterValues);
+        resolveBrepScalar(point.v, parameterValues);
+      }
+      continue;
+    }
+
     const outer = resolveExtrudeProfileLoop(
       node.profile,
       node.id,
@@ -1882,6 +2059,37 @@ export function validateBrepSweepValues(
     if (profileRadius >= bendRadius) {
       throw new BrepScalarEvaluationError(
         `BRep sweep ${node.id} profile radius must resolve smaller than bendRadius.`,
+      );
+    }
+  }
+}
+
+export function validateBrepRectToRoundTransitionValues(
+  project: BrepProject,
+  parameterValues: Readonly<Record<string, number>>,
+): void {
+  for (const node of project.nodes) {
+    if (node.type !== 'rectToRoundTransition') continue;
+    const values = {
+      inletWidth: resolveBrepScalar(node.inletWidth, parameterValues),
+      inletHeight: resolveBrepScalar(node.inletHeight, parameterValues),
+      outletDiameter: resolveBrepScalar(node.outletDiameter, parameterValues),
+      wallThickness: resolveBrepScalar(node.wallThickness, parameterValues),
+      length: resolveBrepScalar(node.length, parameterValues),
+    };
+    for (const [field, value] of Object.entries(values)) {
+      if (value <= 0) {
+        throw new BrepScalarEvaluationError(
+          `BRep rectToRoundTransition ${node.id} ${field} must resolve to a positive millimetre value.`,
+        );
+      }
+    }
+    if (
+      2 * values.wallThickness >=
+      Math.min(values.inletWidth, values.inletHeight, values.outletDiameter)
+    ) {
+      throw new BrepScalarEvaluationError(
+        `BRep rectToRoundTransition ${node.id} wallThickness must be less than half of every endpoint dimension.`,
       );
     }
   }
@@ -2009,6 +2217,7 @@ export function normalizeBrepProject(project: unknown): BrepProject {
     validateBrepExtrudeProfileValues(normalized, defaultParameterValues);
     validateBrepRevolveProfileValues(normalized, defaultParameterValues);
     validateBrepSweepValues(normalized, defaultParameterValues);
+    validateBrepRectToRoundTransitionValues(normalized, defaultParameterValues);
   } catch (error) {
     if (error instanceof BrepScalarEvaluationError) {
       throw new BrepProjectError('invalid_parameter', error.message);

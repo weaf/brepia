@@ -5,6 +5,8 @@ import {
 import { cableConduitV1 } from './productTemplates/cableConduitV1.ts';
 import { cableTrayV1 } from './productTemplates/cableTrayV1.ts';
 import { electricalCabinetV1 } from './productTemplates/electricalCabinetV1.ts';
+import { ktlCantileverStressV1 } from './productTemplates/ktlCantileverStressV1.ts';
+import { ktlCantileverStressV2 } from './productTemplates/ktlCantileverStressV2.ts';
 import {
   doubleLiddedCableTroughV1,
   liddedCableTroughDeepV1,
@@ -82,6 +84,8 @@ export function createBuiltinProductTemplateCatalog(
 export const BUILTIN_PRODUCT_TEMPLATES = normalizeBuiltinProductTemplateCatalog(
   [
     electricalCabinetV1,
+    ktlCantileverStressV1,
+    ktlCantileverStressV2,
     cableTrayV1,
     cableConduitV1,
     liddedCableTroughV1,

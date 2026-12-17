@@ -141,7 +141,7 @@ export default function SettingsView() {
           onValueChange={(value) => setActiveTab(value as SettingsTab)}
           className="w-full min-w-0"
         >
-          <div className="sticky top-0 z-20 -mx-2 mb-4 min-w-0 bg-adam-background-1/95 px-2 py-2 backdrop-blur sm:static sm:mx-0 sm:bg-transparent sm:px-0 sm:py-0 sm:backdrop-blur-none">
+          <div className="sticky top-0 z-20 -mx-2 mb-4 min-w-0 bg-adam-background-1/95 px-2 py-2 backdrop-blur-sm sm:static sm:mx-0 sm:bg-transparent sm:px-0 sm:py-0 sm:backdrop-blur-none">
             <TabsList className="h-auto w-full flex-wrap justify-start gap-1 sm:w-max">
               <TabsTrigger
                 value="account"
@@ -211,7 +211,7 @@ export default function SettingsView() {
                       href={accountUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex-shrink-0"
+                      className="shrink-0"
                     >
                       <Button
                         variant="dark"
@@ -247,7 +247,7 @@ export default function SettingsView() {
                       )}
                     </div>
                     {editingName ? (
-                      <div className="flex flex-shrink-0 items-center gap-2">
+                      <div className="flex shrink-0 items-center gap-2">
                         <Button
                           onClick={() => handleUpdateName()}
                           variant="light"
@@ -275,7 +275,7 @@ export default function SettingsView() {
                       <Button
                         onClick={() => setEditingName(true)}
                         variant="dark"
-                        className="min-h-10 flex-shrink-0 rounded-full font-light"
+                        className="min-h-10 shrink-0 rounded-full font-light"
                       >
                         Edit
                       </Button>
@@ -309,7 +309,7 @@ export default function SettingsView() {
                         onClick={() => handleResetPassword()}
                         disabled={isResetLoading}
                         variant="dark"
-                        className="min-h-10 flex-shrink-0 rounded-full font-light"
+                        className="min-h-10 shrink-0 rounded-full font-light"
                       >
                         {isResetLoading ? (
                           <ActivityIndicator
@@ -378,7 +378,7 @@ export default function SettingsView() {
                       type="button"
                       aria-pressed={selected}
                       onClick={() => setAppearance(option.value)}
-                      className={`flex min-h-11 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-adam-blue focus-visible:ring-offset-2 focus-visible:ring-offset-adam-background-2 motion-reduce:transition-none ${
+                      className={`flex min-h-11 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-adam-blue focus-visible:ring-offset-2 focus-visible:ring-offset-adam-background-2 motion-reduce:transition-none ${
                         selected
                           ? 'border-adam-blue bg-adam-neutral-900 text-adam-neutral-50'
                           : 'border-adam-neutral-800 bg-adam-background-1 text-adam-neutral-200 hover:text-adam-neutral-50'
@@ -411,7 +411,7 @@ export default function SettingsView() {
                   </div>
                   <DeleteAccountDialog>
                     <Button
-                      className="min-h-10 flex-shrink-0 rounded-full font-light"
+                      className="min-h-10 shrink-0 rounded-full font-light"
                       variant="destructive"
                     >
                       Delete

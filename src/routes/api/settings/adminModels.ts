@@ -66,7 +66,7 @@ export const Route = createFileRoute('/api/settings/adminModels')({
               assetConversationId,
               assetPath,
             );
-            return new Response(asset.bytes, {
+            return new Response(new Uint8Array(asset.bytes), {
               status: 200,
               headers: {
                 'Content-Type': asset.contentType,

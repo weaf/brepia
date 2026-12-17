@@ -1,6 +1,11 @@
-import { chatTools, type AppTools } from '@shared/chatAi';
+import { answerUserSchema } from '@shared/chatAi';
+import { tool } from 'ai';
 import type { BrepAiSourceRevision } from '@shared/brepAiContext';
-import type { BrepAiBuildInput } from '@shared/brepAiTool';
+import {
+  brepAiBuildOutputSchema,
+  brepAiBuildProviderInputSchema,
+  type BrepAiBuildInput,
+} from '@shared/brepAiTool';
 import { executeBrepAiBuild } from './brepAiTurn';
 
 export type BrepBuildAttemptDiagnostic = {
@@ -29,10 +34,11 @@ export function brepParametricTools({
   onBuildAttempt?: (diagnostic: BrepBuildAttemptDiagnostic) => void;
 }) {
   return {
-    build_brep_project: {
-      ...chatTools.build_brep_project,
+    build_brep_project: tool({
       description: buildDescription,
-      execute: async (input: AppTools['build_brep_project']['input']) => {
+      inputSchema: brepAiBuildProviderInputSchema,
+      outputSchema: brepAiBuildOutputSchema,
+      execute: async (input) => {
         const startedAt = Date.now();
         try {
           const output = executeBrepAiBuild({
@@ -54,11 +60,12 @@ export function brepParametricTools({
           throw error;
         }
       },
-    },
-    answer_user: {
-      ...chatTools.answer_user,
+    }),
+    answer_user: tool({
       description: answerDescription,
-      execute: async (input: AppTools['answer_user']['input']) => input,
-    },
+      inputSchema: answerUserSchema,
+      outputSchema: answerUserSchema,
+      execute: async (input) => input,
+    }),
   };
 }

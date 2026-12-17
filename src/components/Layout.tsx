@@ -76,7 +76,7 @@ export function Layout() {
                 isSidebarOpen ? 'left-[272px]' : 'left-20'
               } ${
                 location.pathname === '/' && isSidebarOpen
-                  ? 'top-[2.25rem]'
+                  ? 'top-9'
                   : 'top-3.5'
               }`}
               onClick={() => setIsSidebarOpen(!isSidebarOpen)}

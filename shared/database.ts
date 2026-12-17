@@ -189,7 +189,7 @@ export type Database = {
           current_message_leaf_id: string | null;
           id: string;
           privacy: Database['public']['Enums']['privacy_type'];
-          settings: Json;
+          settings: NonNullable<Json>;
           title: string;
           type: Database['public']['Enums']['conversation-type'];
           updated_at: string | null;
@@ -200,7 +200,7 @@ export type Database = {
           current_message_leaf_id?: string | null;
           id?: string;
           privacy?: Database['public']['Enums']['privacy_type'];
-          settings?: Json;
+          settings?: NonNullable<Json>;
           title: string;
           type?: Database['public']['Enums']['conversation-type'];
           updated_at?: string | null;
@@ -211,13 +211,78 @@ export type Database = {
           current_message_leaf_id?: string | null;
           id?: string;
           privacy?: Database['public']['Enums']['privacy_type'];
-          settings?: Json;
+          settings?: NonNullable<Json>;
           title?: string;
           type?: Database['public']['Enums']['conversation-type'];
           updated_at?: string | null;
           user_id?: string;
         };
         Relationships: [];
+      };
+      generation_run_events: {
+        Row: {
+          build_attempt_number: number | null;
+          candidate_number: number | null;
+          context_limit_tokens: number | null;
+          context_used_tokens: number | null;
+          created_at: string;
+          error_code: string | null;
+          error_message: string | null;
+          generation_run_id: string;
+          id: string;
+          invocation_number: number | null;
+          kind: string;
+          model_step_number: number | null;
+          repair_count: number | null;
+          sequence: number;
+          source_event_id: string | null;
+          user_id: string;
+        };
+        Insert: {
+          build_attempt_number?: number | null;
+          candidate_number?: number | null;
+          context_limit_tokens?: number | null;
+          context_used_tokens?: number | null;
+          created_at?: string;
+          error_code?: string | null;
+          error_message?: string | null;
+          generation_run_id: string;
+          id?: string;
+          invocation_number?: number | null;
+          kind: string;
+          model_step_number?: number | null;
+          repair_count?: number | null;
+          sequence: number;
+          source_event_id?: string | null;
+          user_id: string;
+        };
+        Update: {
+          build_attempt_number?: number | null;
+          candidate_number?: number | null;
+          context_limit_tokens?: number | null;
+          context_used_tokens?: number | null;
+          created_at?: string;
+          error_code?: string | null;
+          error_message?: string | null;
+          generation_run_id?: string;
+          id?: string;
+          invocation_number?: number | null;
+          kind?: string;
+          model_step_number?: number | null;
+          repair_count?: number | null;
+          sequence?: number;
+          source_event_id?: string | null;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'generation_run_events_generation_run_id_fkey';
+            columns: ['generation_run_id'];
+            isOneToOne: false;
+            referencedRelation: 'generation_runs';
+            referencedColumns: ['id'];
+          },
+        ];
       };
       generation_runs: {
         Row: {
@@ -302,7 +367,7 @@ export type Database = {
           created_at: string;
           id: string;
           image_generation_call_id: string | null;
-          prompt: Json;
+          prompt: NonNullable<Json>;
           status: Database['public']['Enums']['generation-status'];
           user_id: string;
         };
@@ -311,7 +376,7 @@ export type Database = {
           created_at?: string;
           id?: string;
           image_generation_call_id?: string | null;
-          prompt?: Json;
+          prompt?: NonNullable<Json>;
           status?: Database['public']['Enums']['generation-status'];
           user_id: string;
         };
@@ -320,7 +385,7 @@ export type Database = {
           created_at?: string;
           id?: string;
           image_generation_call_id?: string | null;
-          prompt?: Json;
+          prompt?: NonNullable<Json>;
           status?: Database['public']['Enums']['generation-status'];
           user_id?: string;
         };
@@ -386,7 +451,7 @@ export type Database = {
           file_type: Database['public']['Enums']['mesh_file_type'];
           id: string;
           images: string[] | null;
-          prompt: Json;
+          prompt: NonNullable<Json>;
           status: Database['public']['Enums']['generation-status'];
           user_id: string;
         };
@@ -396,7 +461,7 @@ export type Database = {
           file_type?: Database['public']['Enums']['mesh_file_type'];
           id?: string;
           images?: string[] | null;
-          prompt?: Json;
+          prompt?: NonNullable<Json>;
           status?: Database['public']['Enums']['generation-status'];
           user_id: string;
         };
@@ -406,7 +471,7 @@ export type Database = {
           file_type?: Database['public']['Enums']['mesh_file_type'];
           id?: string;
           images?: string[] | null;
-          prompt?: Json;
+          prompt?: NonNullable<Json>;
           status?: Database['public']['Enums']['generation-status'];
           user_id?: string;
         };
@@ -426,9 +491,9 @@ export type Database = {
           conversation_id: string;
           created_at: string;
           id: string;
-          metadata: Json;
+          metadata: NonNullable<Json>;
           parent_message_id: string | null;
-          parts: Json;
+          parts: NonNullable<Json>;
           rating: number;
           role: string;
         };
@@ -437,9 +502,9 @@ export type Database = {
           conversation_id: string;
           created_at?: string;
           id?: string;
-          metadata?: Json;
+          metadata?: NonNullable<Json>;
           parent_message_id?: string | null;
-          parts?: Json;
+          parts?: NonNullable<Json>;
           rating?: number;
           role: string;
         };
@@ -448,9 +513,9 @@ export type Database = {
           conversation_id?: string;
           created_at?: string;
           id?: string;
-          metadata?: Json;
+          metadata?: NonNullable<Json>;
           parent_message_id?: string | null;
-          parts?: Json;
+          parts?: NonNullable<Json>;
           rating?: number;
           role?: string;
         };
@@ -675,9 +740,9 @@ export type Database = {
           default_prompt_profile_id: string | null;
           enabled_opencode_model_ids: string[];
           hidden_model_ids: string[];
-          instruction_profile_defaults: Json;
-          model_routing: Json;
-          runtime_overrides: Json;
+          instruction_profile_defaults: NonNullable<Json>;
+          model_routing: NonNullable<Json>;
+          runtime_overrides: NonNullable<Json>;
           updated_at: string;
           user_id: string;
           vision_deep_model_id: string | null;
@@ -692,9 +757,9 @@ export type Database = {
           default_prompt_profile_id?: string | null;
           enabled_opencode_model_ids?: string[];
           hidden_model_ids?: string[];
-          instruction_profile_defaults?: Json;
-          model_routing?: Json;
-          runtime_overrides?: Json;
+          instruction_profile_defaults?: NonNullable<Json>;
+          model_routing?: NonNullable<Json>;
+          runtime_overrides?: NonNullable<Json>;
           updated_at?: string;
           user_id: string;
           vision_deep_model_id?: string | null;
@@ -709,9 +774,9 @@ export type Database = {
           default_prompt_profile_id?: string | null;
           enabled_opencode_model_ids?: string[];
           hidden_model_ids?: string[];
-          instruction_profile_defaults?: Json;
-          model_routing?: Json;
-          runtime_overrides?: Json;
+          instruction_profile_defaults?: NonNullable<Json>;
+          model_routing?: NonNullable<Json>;
+          runtime_overrides?: NonNullable<Json>;
           updated_at?: string;
           user_id?: string;
           vision_deep_model_id?: string | null;
@@ -724,6 +789,112 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      append_generation_run_event: {
+        Args: {
+          p_build_attempt_number?: number;
+          p_candidate_number?: number;
+          p_context_limit_tokens?: number;
+          p_context_used_tokens?: number;
+          p_error_code?: string;
+          p_error_message?: string;
+          p_generation_run_id: string;
+          p_invocation_number?: number;
+          p_kind: string;
+          p_model_step_number?: number;
+          p_repair_count?: number;
+          p_user_id: string;
+        };
+        Returns: {
+          build_attempt_number: number | null;
+          candidate_number: number | null;
+          context_limit_tokens: number | null;
+          context_used_tokens: number | null;
+          created_at: string;
+          error_code: string | null;
+          error_message: string | null;
+          generation_run_id: string;
+          id: string;
+          invocation_number: number | null;
+          kind: string;
+          model_step_number: number | null;
+          repair_count: number | null;
+          sequence: number;
+          source_event_id: string | null;
+          user_id: string;
+        }[];
+        SetofOptions: {
+          from: '*';
+          to: 'generation_run_events';
+          isOneToOne: false;
+          isSetofReturn: true;
+        };
+      };
+      append_generation_run_event_idempotent: {
+        Args: {
+          p_build_attempt_number?: number;
+          p_candidate_number?: number;
+          p_context_limit_tokens?: number;
+          p_context_used_tokens?: number;
+          p_error_code?: string;
+          p_error_message?: string;
+          p_generation_run_id: string;
+          p_invocation_number?: number;
+          p_kind: string;
+          p_model_step_number?: number;
+          p_repair_count?: number;
+          p_source_event_id: string;
+          p_user_id: string;
+        };
+        Returns: {
+          build_attempt_number: number | null;
+          candidate_number: number | null;
+          context_limit_tokens: number | null;
+          context_used_tokens: number | null;
+          created_at: string;
+          error_code: string | null;
+          error_message: string | null;
+          generation_run_id: string;
+          id: string;
+          invocation_number: number | null;
+          kind: string;
+          model_step_number: number | null;
+          repair_count: number | null;
+          sequence: number;
+          source_event_id: string | null;
+          user_id: string;
+        }[];
+        SetofOptions: {
+          from: '*';
+          to: 'generation_run_events';
+          isOneToOne: false;
+          isSetofReturn: true;
+        };
+      };
+      patch_conversation_metadata: {
+        Args: {
+          p_conversation_id: string;
+          p_privacy?: Database['public']['Enums']['privacy_type'];
+          p_settings_patch?: Json;
+          p_title?: string;
+        };
+        Returns: {
+          created_at: string | null;
+          current_message_leaf_id: string | null;
+          id: string;
+          privacy: Database['public']['Enums']['privacy_type'];
+          settings: NonNullable<Json>;
+          title: string;
+          type: Database['public']['Enums']['conversation-type'];
+          updated_at: string | null;
+          user_id: string;
+        }[];
+        SetofOptions: {
+          from: '*';
+          to: 'conversations';
+          isOneToOne: false;
+          isSetofReturn: true;
+        };
+      };
       persist_brep_ai_revision: {
         Args: {
           p_conversation_id: string;

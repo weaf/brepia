@@ -354,8 +354,8 @@ const Slider = React.forwardRef<
               !isDragging &&
                 !isPointerDown &&
                 '[@media(hover:hover)]:group-hover:bg-sky-100/50',
-              (isDragging || isPointerDown) && '!bg-sky-200/50',
-              isAnimating && '!bg-sky-200/50',
+              (isDragging || isPointerDown) && 'bg-sky-200/50!',
+              isAnimating && 'bg-sky-200/50!',
             )}
           />
           {/* Default value marker */}

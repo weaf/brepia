@@ -30,7 +30,11 @@ import {
   DefaultChatTransport,
   lastAssistantMessageIsCompleteWithToolCalls,
 } from 'ai';
-import { createAndCacheAiChat } from '@/hooks/useCachedAiChat';
+import {
+  clearCachedAiChatPending,
+  createAndCacheAiChat,
+  markCachedAiChatPending,
+} from '@/hooks/useCachedAiChat';
 import type { AppUIMessage } from '@shared/chatAi';
 import { ensureInputRecords } from '@/lib/aiMessages';
 import { createOpenScadProjectAssetDescriptor } from '@/lib/openScadProjectAssetStorage';
@@ -479,22 +483,32 @@ export function PromptView() {
           : lastAssistantMessageIsCompleteWithToolCalls,
       });
 
+      const chatCacheId = isNativeBrep
+        ? `brep:${conversation.id}`
+        : conversation.id;
+      markCachedAiChatPending(chatCacheId);
       const sendPromise = chat.sendMessage({
         id: userMessageId,
         parts: submittedParts,
         metadata: messageMetadata,
       });
       if (isNativeBrep) {
-        await sendPromise;
+        try {
+          await sendPromise;
+        } finally {
+          clearCachedAiChatPending(chatCacheId);
+        }
       } else {
-        void sendPromise.catch((error) => {
-          Sentry.captureException(error, {
-            extra: {
-              hook: 'PromptView initial chat',
-              conversationId: conversation.id,
-            },
+        void sendPromise
+          .finally(() => clearCachedAiChatPending(chatCacheId))
+          .catch((error) => {
+            Sentry.captureException(error, {
+              extra: {
+                hook: 'PromptView initial chat',
+                conversationId: conversation.id,
+              },
+            });
           });
-        });
       }
 
       void (async () => {
@@ -647,12 +661,12 @@ export function PromptView() {
     <div
       className={cn(
         'relative h-full min-h-full w-full transition-all duration-300 ease-in-out',
-        isSidebarOpen && !isMobile && user?.id && 'pb-6 pr-6 pt-6',
+        isSidebarOpen && !isMobile && user?.id && 'pt-6 pr-6 pb-6',
       )}
     >
       <div
         className={cn(
-          'h-full min-h-full bg-adam-bg-secondary-dark',
+          'bg-adam-bg-secondary-dark h-full min-h-full',
           isSidebarOpen &&
             !isMobile &&
             user?.id &&
@@ -660,7 +674,7 @@ export function PromptView() {
         )}
       >
         {!user && (
-          <div className="fixed right-4 top-4 z-10 flex flex-row gap-2">
+          <div className="fixed top-4 right-4 z-10 flex flex-row gap-2">
             {signupAvailable && (
               <Button
                 variant="light"
@@ -688,7 +702,7 @@ export function PromptView() {
           <div className="mx-auto flex max-w-3xl flex-col items-center justify-center">
             <h1
               className={cn(
-                'mb-8 text-center text-2xl font-medium text-adam-text-primary md:text-3xl lg:text-4xl',
+                'text-adam-text-primary mb-8 text-center text-2xl font-medium md:text-3xl lg:text-4xl',
                 'motion-safe:transition-opacity motion-safe:duration-1000 motion-safe:ease-out',
                 isLoaded ? 'opacity-100' : 'opacity-0',
               )}
@@ -704,7 +718,7 @@ export function PromptView() {
                   <div
                     role="group"
                     aria-label="Creation mode"
-                    className="flex shrink-0 overflow-hidden rounded-lg border border-adam-neutral-700 bg-adam-background-2"
+                    className="border-adam-neutral-700 bg-adam-background-2 flex shrink-0 overflow-hidden rounded-lg border"
                   >
                     <button
                       type="button"
@@ -715,7 +729,7 @@ export function PromptView() {
                         'px-3 py-2 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
                         type === 'parametric'
                           ? 'bg-adam-blue/15 text-adam-blue'
-                          : 'bg-transparent text-adam-text-secondary hover:bg-adam-neutral-800 hover:text-adam-text-primary',
+                          : 'text-adam-text-secondary hover:bg-adam-neutral-800 hover:text-adam-text-primary bg-transparent',
                       )}
                     >
                       Parametric
@@ -726,10 +740,10 @@ export function PromptView() {
                       disabled={isGenerating}
                       onClick={() => handleTypeChange('creative')}
                       className={cn(
-                        'border-l border-adam-neutral-700 px-3 py-2 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+                        'border-adam-neutral-700 border-l px-3 py-2 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
                         type === 'creative'
                           ? 'bg-adam-blue/15 text-adam-blue'
-                          : 'bg-transparent text-adam-text-secondary hover:bg-adam-neutral-800 hover:text-adam-text-primary',
+                          : 'text-adam-text-secondary hover:bg-adam-neutral-800 hover:text-adam-text-primary bg-transparent',
                       )}
                     >
                       Mesh
@@ -739,17 +753,17 @@ export function PromptView() {
                     selectedProfileId={instructionProfileId}
                     onProfileChange={setInstructionProfileId}
                     disabled={isGenerating}
-                    className="max-w-[260px] border border-adam-neutral-700 bg-adam-background-2"
+                    className="border-adam-neutral-700 bg-adam-background-2 max-w-[260px] border"
                   />
                 </div>
               )}
               {user && type === 'parametric' && (
-                <div className="flex flex-col gap-3 rounded-xl border border-adam-neutral-700 bg-adam-background-2 p-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="border-adam-neutral-700 bg-adam-background-2 flex flex-col gap-3 rounded-xl border p-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
-                    <p className="text-xs font-medium uppercase tracking-wide text-adam-text-tertiary">
+                    <p className="text-adam-text-tertiary text-xs font-medium tracking-wide uppercase">
                       Parametric source
                     </p>
-                    <p className="mt-1 text-xs text-adam-text-secondary">
+                    <p className="text-adam-text-secondary mt-1 text-xs">
                       {parametricSourceKind === 'brep'
                         ? 'Native BRep uses the exact Brepia BRep kernel and opens in the BRep workspace.'
                         : 'OpenSCAD keeps the existing script-based parametric workflow.'}
@@ -758,7 +772,7 @@ export function PromptView() {
                   <div
                     role="group"
                     aria-label="Parametric model type"
-                    className="flex shrink-0 overflow-hidden rounded-lg border border-adam-neutral-700"
+                    className="border-adam-neutral-700 flex shrink-0 overflow-hidden rounded-lg border"
                   >
                     <button
                       type="button"
@@ -769,7 +783,7 @@ export function PromptView() {
                         'px-3 py-2 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
                         parametricSourceKind === 'openscad'
                           ? 'bg-adam-blue/15 text-adam-blue'
-                          : 'bg-transparent text-adam-text-secondary hover:bg-adam-neutral-800 hover:text-adam-text-primary',
+                          : 'text-adam-text-secondary hover:bg-adam-neutral-800 hover:text-adam-text-primary bg-transparent',
                       )}
                     >
                       OpenSCAD
@@ -780,10 +794,10 @@ export function PromptView() {
                       disabled={isGenerating}
                       onClick={() => handleParametricSourceChange('brep')}
                       className={cn(
-                        'border-l border-adam-neutral-700 px-3 py-2 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+                        'border-adam-neutral-700 border-l px-3 py-2 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
                         parametricSourceKind === 'brep'
                           ? 'bg-adam-blue/15 text-adam-blue'
-                          : 'bg-transparent text-adam-text-secondary hover:bg-adam-neutral-800 hover:text-adam-text-primary',
+                          : 'text-adam-text-secondary hover:bg-adam-neutral-800 hover:text-adam-text-primary bg-transparent',
                       )}
                     >
                       Native BRep
@@ -850,7 +864,7 @@ export function PromptView() {
                         signInWithSso();
                       }
                     }}
-                    className="!text-adam-blue hover:!text-adam-blue/80"
+                    className="text-adam-blue! hover:text-adam-blue/80!"
                   >
                     Sign in
                   </Link>{' '}
@@ -865,7 +879,7 @@ export function PromptView() {
                             signInWithSso();
                           }
                         }}
-                        className="!text-adam-blue hover:!text-adam-blue/80"
+                        className="text-adam-blue! hover:text-adam-blue/80!"
                       >
                         {registration?.bootstrapAvailable
                           ? 'create the administrator account'

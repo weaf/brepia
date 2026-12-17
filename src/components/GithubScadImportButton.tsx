@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Github } from 'lucide-react';
+import { GitBranch } from 'lucide-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import * as Sentry from '@sentry/react';
@@ -17,10 +17,7 @@ import { Input } from '@/components/ui/input';
 import { ActivityIndicator } from '@/components/brand';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
-import {
-  scadImportTitle,
-  type ScadFolderAssetInput,
-} from '@/lib/scadImport';
+import { scadImportTitle, type ScadFolderAssetInput } from '@/lib/scadImport';
 import { apiJson } from '@/services/api';
 import { createImportedScadProject } from '@/services/scadProjectImportService';
 import type { Model } from '@shared/types';
@@ -147,9 +144,9 @@ export function GithubScadImportButton({
           type="button"
           variant="outline"
           disabled={disabled || importMutation.isPending || !user?.id}
-          className="gap-2 border-adam-neutral-700 bg-adam-background-2 text-adam-text-secondary hover:bg-adam-bg-secondary-dark"
+          className="border-adam-neutral-700 bg-adam-background-2 text-adam-text-secondary hover:bg-adam-bg-secondary-dark gap-2"
         >
-          <Github className="h-4 w-4" />
+          <GitBranch className="h-4 w-4" />
           Import GitHub
         </Button>
       </AlertDialogTrigger>
@@ -158,7 +155,7 @@ export function GithubScadImportButton({
           <AlertDialogTitle>Import OpenSCAD from GitHub</AlertDialogTitle>
         </AlertDialogHeader>
         <div className="space-y-4">
-          <p className="text-sm text-adam-text-secondary">
+          <p className="text-adam-text-secondary text-sm">
             Paste a GitHub blob/raw URL to the OpenSCAD entrypoint. Brepia will
             resolve bounded repository-local include/use dependencies and
             statically referenced relative assets at the same Git ref. Gists

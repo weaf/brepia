@@ -1,8 +1,197 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Kumbh+Sans:wght@100;200;300;400;500;600;700;800;900&display=swap');
+@import 'tailwindcss/index.css';
 
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@config '../tailwind.config.js';
+
+@theme inline {
+  --color-background: hsl(var(--background));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+}
+
+/*
+  The default border color has changed to `currentcolor` in Tailwind CSS v4,
+  so we've added these compatibility styles to make sure everything still
+  looks the same as it did with Tailwind CSS v3.
+
+  If we ever want to remove these styles, we need to add an explicit border
+  color utility to any element that depends on these defaults.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+
+@utility chat-markdown {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+
+  & :where(*) {
+    max-width: 100%;
+  }
+
+  & :where(p, li, blockquote, h1, h2, h3, h4, h5, h6) {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  & :where(p) {
+    margin: 0.5rem 0;
+  }
+
+  & :where(p:first-child) {
+    margin-top: 0;
+  }
+
+  & :where(p:last-child) {
+    margin-bottom: 0;
+  }
+
+  & :where(code):not(pre code) {
+    max-width: 100%;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    border-radius: 0.35rem;
+    background: rgba(255, 255, 255, 0.08) !important;
+    color: #e8e8e8 !important;
+    padding: 0.1rem 0.3rem;
+  }
+
+  & :where(pre) {
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-radius: 0.75rem;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(18, 18, 18, 0.92) !important;
+    color: #e8e8e8 !important;
+    padding: 0.75rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  & :where(pre code) {
+    display: block;
+    min-width: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    background: transparent !important;
+    color: inherit !important;
+    padding: 0;
+  }
+
+  & :where(table) {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+}
+
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+@utility mb-safe {
+  margin-bottom: env(safe-area-inset-bottom);
+}
+
+@utility mt-safe {
+  margin-top: env(safe-area-inset-top);
+}
+
+@utility flip-out-up {
+  /* -------------------------------------------------------------------------
+   *  Model Selector – Flip Clock Animations
+   *  These keyframes & utility classes power the old flip-style transition
+   *  where the previous label flips upward and the new one flips down into
+   *  place (similar to a mechanical split-flap clock).
+   *  Currently not used but kept for possible future UI variants.
+   * ---------------------------------------------------------------------- */
+  transform-origin: top;
+  animation: flip-out-up 0.6s cubic-bezier(0.55, 0.12, 0.35, 1.36) forwards;
+}
+
+@utility flip-in-down {
+  transform-origin: bottom;
+  animation: flip-in-down 0.6s cubic-bezier(0.55, 0.12, 0.35, 1.36) forwards;
+}
+
+@utility flip-perspective {
+  perspective: 800px;
+}
+
+@utility loader {
+  & path {
+    stroke: #00a6ff;
+    stroke-width: 0.6px;
+    animation:
+      dashArray 6s ease-in-out infinite,
+      dashOffset 6s linear infinite;
+  }
+}
+
+@utility slide-out-up {
+  /* -------------------------------------------------------------------------
+   *  Model Selector – Wheel/Slide Animations
+   *  The following keyframes & utility classes are used by the <ModelSelector>
+   *  component to create a scroll-wheel effect when the model changes.
+   *
+   *  Direction is applied at runtime:
+   *    • slide-in-up / slide-out-up   → content moves UP (new model appears)
+   *    • slide-in-down / slide-out-down → content moves DOWN
+   *
+   *  Animation timing & easing can be tweaked in one place here.
+   * ---------------------------------------------------------------------- */
+  animation: slide-out-up 0.55s cubic-bezier(0.25, 0.46, 0.45, 1) forwards;
+}
+
+@utility slide-in-up {
+  animation: slide-in-up 0.55s cubic-bezier(0.25, 0.46, 0.45, 1) forwards;
+}
+
+@utility slide-out-down {
+  animation: slide-out-down 0.55s cubic-bezier(0.25, 0.46, 0.45, 1) forwards;
+}
+
+@utility slide-in-down {
+  animation: slide-in-down 0.55s cubic-bezier(0.25, 0.46, 0.45, 1) forwards;
+}
+
+@utility slide-out-left {
+  /* -------------------------------------------------------------------------
+   *  Greeting Text – Horizontal Slide Animations
+   *  These keyframes & utility classes power the horizontal slide transition
+   *  where the previous text slides out to the left/right and the new text
+   *  slides in from the opposite direction.
+   * ---------------------------------------------------------------------- */
+  animation: slide-out-left 0.55s cubic-bezier(0.25, 0.46, 0.45, 1) forwards;
+}
+
+@utility slide-in-right {
+  animation: slide-in-right 0.55s cubic-bezier(0.25, 0.46, 0.45, 1) forwards;
+}
+
+@utility slide-out-right {
+  animation: slide-out-right 0.55s cubic-bezier(0.25, 0.46, 0.45, 1) forwards;
+}
+
+@utility slide-in-left {
+  animation: slide-in-left 0.55s cubic-bezier(0.25, 0.46, 0.45, 1) forwards;
+}
 
 @layer base {
   :root {
@@ -37,25 +226,6 @@
     --transition: 0.25s;
     --spark: 1.8s;
 
-    /*
-     * TAILWIND v4 SHIM — DELETE WHEN MIGRATING TO TAILWIND v4.
-     *
-     * AI Elements components (Shimmer, Reasoning, etc.) reference
-     * `var(--color-muted-foreground)` and `var(--color-background)`.
-     * Those are Tailwind v4-style token names — v4 auto-emits a
-     * `--color-*` variable for every color entry under `@theme`. We're
-     * still on Tailwind v3, which uses `--background` / `--muted-foreground`
-     * (HSL components consumed via `hsl(var(--background))`) and never
-     * exposes a `--color-*` namespace.
-     *
-     * Without these aliases the Shimmer's bg-clip-text gradient computes
-     * to transparent and the "Thinking..." label disappears mid-stream.
-     * Once we run `npx @tailwindcss/upgrade` and port the adam-* palette
-     * into `@theme` blocks, Tailwind v4 will emit these variables
-     * automatically. At that point this whole block can be removed.
-     */
-    --color-background: #d7d7d7;
-    --color-muted-foreground: #949494;
   }
 
   .dark {
@@ -99,163 +269,71 @@
   }
 }
 
-input::placeholder {
-  transition: color 150ms ease-out;
-}
-
-@keyframes gradient-x {
-  0%,
-  100% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
-  }
-}
-
-@keyframes pulse-glow {
-  0%,
-  100% {
-    opacity: 0.3;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.5;
-    transform: scale(1.02);
-  }
-}
-
-/* Hide scrollbar for Chrome, Safari and Opera */
-.hide-scrollbar::-webkit-scrollbar {
-  display: none;
-}
-
-/* Hide scrollbar for IE, Edge and Firefox */
-.hide-scrollbar {
-  -ms-overflow-style: none; /* IE and Edge */
-  scrollbar-width: none; /* Firefox */
-}
-
-.glass-effect {
-  backdrop-filter: blur(12px);
-  background: linear-gradient(
-    135deg,
-    rgba(26, 26, 26, 0.9) 0%,
-    rgba(26, 26, 26, 0.8) 100%
-  );
-}
-
-.text-shadow-glow {
-  text-shadow: 0 0 10px rgba(0, 166, 255, 0.3);
-}
-
-.shadow-adam {
-  box-shadow:
-    0px 2px 4px 0px rgba(0, 166, 255, 0.25),
-    0px 1px 2px 0px rgba(255, 255, 255, 0.15) inset,
-    0px 1px 3px 0px rgba(255, 255, 255, 0.25) inset;
-}
-.shadow-adam-card {
-  box-shadow:
-    0px 1px 2px 0px rgba(255, 255, 255, 0.15) inset,
-    0px 1px 3px 0px rgba(255, 255, 255, 0.25) inset;
-}
-
-@layer components {
-  .chat-markdown {
-    min-width: 0;
-    max-width: 100%;
-    overflow-wrap: anywhere;
-    word-break: break-word;
+@layer utilities {
+  input::placeholder {
+    transition: color 150ms ease-out;
   }
 
-  .chat-markdown :where(*) {
-    max-width: 100%;
+  @keyframes gradient-x {
+    0%,
+    100% {
+      background-position: 0% 50%;
+    }
+    50% {
+      background-position: 100% 50%;
+    }
   }
 
-  .chat-markdown :where(p, li, blockquote, h1, h2, h3, h4, h5, h6) {
-    max-width: 100%;
-    overflow-wrap: anywhere;
-    word-break: break-word;
+  @keyframes pulse-glow {
+    0%,
+    100% {
+      opacity: 0.3;
+      transform: scale(1);
+    }
+    50% {
+      opacity: 0.5;
+      transform: scale(1.02);
+    }
   }
 
-  .chat-markdown :where(p) {
-    margin: 0.5rem 0;
+  /* Hide scrollbar for Chrome, Safari and Opera */
+  .hide-scrollbar::-webkit-scrollbar {
+    display: none;
   }
 
-  .chat-markdown :where(p:first-child) {
-    margin-top: 0;
+  /* Hide scrollbar for IE, Edge and Firefox */
+  .hide-scrollbar {
+    -ms-overflow-style: none; /* IE and Edge */
+    scrollbar-width: none; /* Firefox */
   }
 
-  .chat-markdown :where(p:last-child) {
-    margin-bottom: 0;
+  .glass-effect {
+    backdrop-filter: blur(12px);
+    background: linear-gradient(
+      135deg,
+      rgba(26, 26, 26, 0.9) 0%,
+      rgba(26, 26, 26, 0.8) 100%
+    );
   }
 
-  .chat-markdown :where(code):not(pre code) {
-    max-width: 100%;
-    white-space: normal !important;
-    overflow-wrap: anywhere;
-    word-break: break-word;
-    border-radius: 0.35rem;
-    background: rgba(255, 255, 255, 0.08) !important;
-    color: #e8e8e8 !important;
-    padding: 0.1rem 0.3rem;
+  .text-shadow-glow {
+    text-shadow: 0 0 10px rgba(0, 166, 255, 0.3);
   }
 
-  .chat-markdown :where(pre) {
-    max-width: 100%;
-    min-width: 0;
-    overflow-x: auto;
-    overflow-y: hidden;
-    border-radius: 0.75rem;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    background: rgba(18, 18, 18, 0.92) !important;
-    color: #e8e8e8 !important;
-    padding: 0.75rem;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    word-break: break-word;
+  .shadow-adam {
+    box-shadow:
+      0px 2px 4px 0px rgba(0, 166, 255, 0.25),
+      0px 1px 2px 0px rgba(255, 255, 255, 0.15) inset,
+      0px 1px 3px 0px rgba(255, 255, 255, 0.25) inset;
   }
-
-  .chat-markdown :where(pre code) {
-    display: block;
-    min-width: 0;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    word-break: break-word;
-    background: transparent !important;
-    color: inherit !important;
-    padding: 0;
-  }
-
-  .chat-markdown :where(table) {
-    display: block;
-    max-width: 100%;
-    overflow-x: auto;
+  .shadow-adam-card {
+    box-shadow:
+      0px 1px 2px 0px rgba(255, 255, 255, 0.15) inset,
+      0px 1px 3px 0px rgba(255, 255, 255, 0.25) inset;
   }
 }
 
 @layer utilities {
-  .pb-safe {
-    padding-bottom: env(safe-area-inset-bottom);
-  }
-  .pt-safe {
-    padding-top: env(safe-area-inset-top);
-  }
-  .mb-safe {
-    margin-bottom: env(safe-area-inset-bottom);
-  }
-  .mt-safe {
-    margin-top: env(safe-area-inset-top);
-  }
-
-  /* -------------------------------------------------------------------------
-   *  Model Selector – Flip Clock Animations
-   *  These keyframes & utility classes power the old flip-style transition
-   *  where the previous label flips upward and the new one flips down into
-   *  place (similar to a mechanical split-flap clock).
-   *  Currently not used but kept for possible future UI variants.
-   * ---------------------------------------------------------------------- */
   @keyframes flip-out-up {
     0% {
       transform: rotateX(0deg);
@@ -280,40 +358,6 @@ input::placeholder {
       opacity: 1;
     }
   }
-
-  .flip-out-up {
-    transform-origin: top;
-    animation: flip-out-up 0.6s cubic-bezier(0.55, 0.12, 0.35, 1.36) forwards;
-  }
-
-  .flip-in-down {
-    transform-origin: bottom;
-    animation: flip-in-down 0.6s cubic-bezier(0.55, 0.12, 0.35, 1.36) forwards;
-  }
-
-  .flip-perspective {
-    perspective: 800px;
-  }
-
-  .loader path {
-    stroke: #00a6ff;
-    stroke-width: 0.6px;
-    animation:
-      dashArray 6s ease-in-out infinite,
-      dashOffset 6s linear infinite;
-  }
-
-  /* -------------------------------------------------------------------------
-   *  Model Selector – Wheel/Slide Animations
-   *  The following keyframes & utility classes are used by the <ModelSelector>
-   *  component to create a scroll-wheel effect when the model changes.  
-   *
-   *  Direction is applied at runtime:
-   *    • slide-in-up / slide-out-up   → content moves UP (new model appears)
-   *    • slide-in-down / slide-out-down → content moves DOWN
-   *
-   *  Animation timing & easing can be tweaked in one place here.
-   * ---------------------------------------------------------------------- */
   @keyframes slide-out-up {
     0% {
       transform: translateY(0%);
@@ -337,14 +381,6 @@ input::placeholder {
       transform: translateY(0%);
       opacity: 1;
     }
-  }
-
-  .slide-out-up {
-    animation: slide-out-up 0.55s cubic-bezier(0.25, 0.46, 0.45, 1) forwards;
-  }
-
-  .slide-in-up {
-    animation: slide-in-up 0.55s cubic-bezier(0.25, 0.46, 0.45, 1) forwards;
   }
 
   @keyframes slide-out-down {
@@ -371,21 +407,6 @@ input::placeholder {
       opacity: 1;
     }
   }
-
-  .slide-out-down {
-    animation: slide-out-down 0.55s cubic-bezier(0.25, 0.46, 0.45, 1) forwards;
-  }
-
-  .slide-in-down {
-    animation: slide-in-down 0.55s cubic-bezier(0.25, 0.46, 0.45, 1) forwards;
-  }
-
-  /* -------------------------------------------------------------------------
-   *  Greeting Text – Horizontal Slide Animations
-   *  These keyframes & utility classes power the horizontal slide transition
-   *  where the previous text slides out to the left/right and the new text
-   *  slides in from the opposite direction.
-   * ---------------------------------------------------------------------- */
   @keyframes slide-out-left {
     0% {
       transform: translateX(0%);
@@ -434,22 +455,6 @@ input::placeholder {
       transform: translateX(0%);
       opacity: 1;
     }
-  }
-
-  .slide-out-left {
-    animation: slide-out-left 0.55s cubic-bezier(0.25, 0.46, 0.45, 1) forwards;
-  }
-
-  .slide-in-right {
-    animation: slide-in-right 0.55s cubic-bezier(0.25, 0.46, 0.45, 1) forwards;
-  }
-
-  .slide-out-right {
-    animation: slide-out-right 0.55s cubic-bezier(0.25, 0.46, 0.45, 1) forwards;
-  }
-
-  .slide-in-left {
-    animation: slide-in-left 0.55s cubic-bezier(0.25, 0.46, 0.45, 1) forwards;
   }
 }
 

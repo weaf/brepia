@@ -23,6 +23,9 @@ Brepia combines editable OpenSCAD projects, native BRep projects, a live 3D view
 
 - Create, import and revise OpenSCAD models and multi-file projects.
 - Edit model parameters and inspect or edit project source files.
+- Use a modern OpenSCAD source editor with syntax highlighting, autocomplete, snippets and diagnostics.
+- Choose constrained Customizer parameters through compact dropdowns.
+- Save parameter variants and import OpenSCAD JSON presets.
 - Preserve supported project-local dependencies and relative assets.
 
 ### Native BRep
@@ -39,16 +42,18 @@ Brepia combines editable OpenSCAD projects, native BRep projects, a live 3D view
 
 ### Viewer and export
 
-- Inspect models in the browser-based 3D viewer.
-- Export STL, SCAD, DXF, STEP and 3DM files.
+- Inspect models in the browser-based 3D viewer with distance and angle measurement, snapping and camera controls.
+- Select and move supported parts, with source-aware movement that can persist OpenSCAD edits.
+- Export STL, SCAD, DXF, STEP, 3DM and 3MF files, including Orca Color and Orca Parts options.
+- When separate printable parts cannot be represented, the Orca Parts exporter can fall back to a color-preserving 3MF.
 - Use GLB output when supported by the selected Creative 3D backend.
 
 ## Getting started
 
 ### Requirements
 
-- Node.js `^20.19.0` or `>=22.12.0`
-- npm `>=10`
+- Node.js `26.x`
+- npm `>=11`
 - Podman (the included launcher is configured for Podman by default)
 
 ### Install and run
@@ -83,3 +88,13 @@ Brepia retains code, design and architectural lineage from the open-source CADAM
 ## License
 
 Brepia is distributed under the **GNU General Public License v3.0**. See [`LICENSE`](LICENSE).
+
+## Upgrading from 2.0.0
+
+Back up your database, storage and local configuration first. Keep the existing
+checkout path, Supabase project ID and local port settings. Stop the application
+before updating the files. Run `./setup.sh --non-interactive --minimal`.
+With the existing local database running and the Podman socket configured,
+run `./scripts/supabase-local.sh migration up --local` from the project root.
+Verify that migrations 20261003160000 and 20261004184014 are applied, then
+run `./start.sh`. Do not reset the database or reapply the 2.0 baseline.

@@ -181,7 +181,7 @@ function DesktopSidebar({ isSidebarOpen, setIsSidebarOpen }: SidebarProps) {
     return (
       <Button
         variant="adam_dark_collapsed_avatar"
-        className="group ml-[1px] h-[46px] w-[46px] px-0 py-6"
+        className="group ml-px h-[46px] w-[46px] px-0 py-6"
       >
         <UserAvatar className="h-[30px] w-[30px] transition-all duration-200 ease-in-out group-hover:h-[26px] group-hover:w-[26px] group-hover:ring-2 group-hover:ring-adam-neutral-500" />
       </Button>
@@ -190,7 +190,7 @@ function DesktopSidebar({ isSidebarOpen, setIsSidebarOpen }: SidebarProps) {
 
   return (
     <div
-      className={`${isSidebarOpen ? 'w-64' : 'w-16'} flex h-full flex-shrink-0 flex-col bg-adam-bg-dark pb-2 transition-all duration-300 ease-in-out dark:bg-gray-950`}
+      className={`${isSidebarOpen ? 'w-64' : 'w-16'} flex h-full shrink-0 flex-col bg-adam-bg-dark pb-2 transition-all duration-300 ease-in-out dark:bg-gray-950`}
     >
       <div className="p-4 dark:border-gray-800">
         <ConditionalWrapper
@@ -279,7 +279,7 @@ function DesktopSidebar({ isSidebarOpen, setIsSidebarOpen }: SidebarProps) {
             <div className="ml-[9px]">
               <Button
                 variant={isSidebarOpen ? 'adam_dark' : 'adam_dark_collapsed'}
-                className={`${isSidebarOpen ? 'mb-4 w-[216px] justify-start gap-2' : 'mb-4 ml-[1px] h-[30px] w-[30px] p-[2px]'}`}
+                className={`${isSidebarOpen ? 'mb-4 w-[216px] justify-start gap-2' : 'mb-4 ml-px h-[30px] w-[30px] p-[2px]'}`}
                 onClick={() => sidebarNavigate('/brep')}
               >
                 <Box className="h-5 w-5" />
@@ -317,7 +317,7 @@ function DesktopSidebar({ isSidebarOpen, setIsSidebarOpen }: SidebarProps) {
                       isSidebarOpen ? 'adam_dark' : 'adam_dark_collapsed'
                     }
                     onClick={() => sidebarNavigate(href)}
-                    className={`${isSidebarOpen ? 'w-full justify-start' : 'ml-[1px] h-[46px] w-[46px] p-0'}`}
+                    className={`${isSidebarOpen ? 'w-full justify-start' : 'ml-px h-[46px] w-[46px] p-0'}`}
                   >
                     <Icon
                       className={`${isSidebarOpen ? 'mr-2' : ''} h-[22px] w-[22px] min-w-[22px]`}
@@ -381,7 +381,7 @@ function DesktopSidebar({ isSidebarOpen, setIsSidebarOpen }: SidebarProps) {
                   >
                     <Button
                       variant="adam_dark_collapsed"
-                      className="mb-0 ml-[1px] h-[46px] w-[46px] p-0"
+                      className="mb-0 ml-px h-[46px] w-[46px] p-0"
                     >
                       <GitHubIcon className="h-[22px] w-[22px]" />
                     </Button>
@@ -423,7 +423,7 @@ function DesktopSidebar({ isSidebarOpen, setIsSidebarOpen }: SidebarProps) {
                   >
                     <Button
                       variant="adam_dark_collapsed"
-                      className="mb-0 ml-[1px] h-[46px] w-[46px] p-0"
+                      className="mb-0 ml-px h-[46px] w-[46px] p-0"
                       aria-label="Discord"
                     >
                       <DiscordIcon className="h-[22px] w-[22px]" />
@@ -461,7 +461,7 @@ function DesktopSidebar({ isSidebarOpen, setIsSidebarOpen }: SidebarProps) {
                   >
                     <Button
                       variant="adam_dark_collapsed"
-                      className="mb-0 ml-[1px] h-[46px] w-[46px] p-0"
+                      className="mb-0 ml-px h-[46px] w-[46px] p-0"
                       aria-label={communityLabel}
                     >
                       <MessageCircle className="h-[22px] w-[22px]" />
@@ -544,7 +544,7 @@ function DesktopSidebar({ isSidebarOpen, setIsSidebarOpen }: SidebarProps) {
                           aria-pressed={appearance === value}
                           onClick={() => setAppearance(value)}
                           className={cn(
-                            'flex h-8 w-8 items-center justify-center rounded-md text-adam-text-tertiary transition-colors hover:bg-adam-neutral-800 hover:text-adam-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+                            'flex h-8 w-8 items-center justify-center rounded-md text-adam-text-tertiary transition-colors hover:bg-adam-neutral-800 hover:text-adam-text-primary focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-ring',
                             appearance === value &&
                               'bg-adam-neutral-800 text-adam-text-primary ring-1 ring-adam-neutral-700',
                           )}

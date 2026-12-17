@@ -144,7 +144,7 @@ export function AiRuntimeSettings() {
   if (preferencesQuery.isLoading) {
     return (
       <div className="flex items-center justify-center py-12">
-        <Loader2 className="h-5 w-5 animate-spin text-adam-neutral-400" />
+        <Loader2 className="text-adam-neutral-400 h-5 w-5 animate-spin" />
       </div>
     );
   }
@@ -161,10 +161,10 @@ export function AiRuntimeSettings() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="text-sm font-medium text-adam-neutral-50">
+          <h3 className="text-adam-neutral-50 text-sm font-medium">
             AI runtime behavior
           </h3>
-          <p className="mt-1 max-w-3xl text-xs leading-relaxed text-adam-neutral-400">
+          <p className="text-adam-neutral-400 mt-1 max-w-3xl text-xs leading-relaxed">
             Configure validated execution limits used by the AI and Creative
             runtimes. Repository defaults are shown as reference values; saving
             writes explicit values for this user. Backend capability and
@@ -189,9 +189,9 @@ export function AiRuntimeSettings() {
       {sections.map(([section, definitions]) => (
         <section
           key={section}
-          className="rounded-xl border border-adam-neutral-800 bg-adam-background-1 p-4"
+          className="border-adam-neutral-800 bg-adam-background-1 rounded-xl border p-4"
         >
-          <h4 className="mb-3 text-sm font-medium text-adam-neutral-100">
+          <h4 className="text-adam-neutral-100 mb-3 text-sm font-medium">
             {section}
           </h4>
           <div className="grid gap-4 md:grid-cols-2">
@@ -199,10 +199,43 @@ export function AiRuntimeSettings() {
               const value = drafts[definition.key] ?? '';
               return (
                 <div key={definition.key} className="space-y-1.5">
-                  <label className="text-xs font-medium text-adam-neutral-200">
+                  <label className="text-adam-neutral-200 text-xs font-medium">
                     {definition.label}
                   </label>
-                  {definition.kind === 'enum' ? (
+                  {definition.key === 'transport.codingAgentTransport' ? (
+                    <div
+                      className="border-adam-neutral-700 bg-adam-background-2 grid grid-cols-2 gap-1 rounded-md border p-1"
+                      role="group"
+                      aria-label={definition.label}
+                    >
+                      {[
+                        { value: 'standard', label: 'Standard' },
+                        { value: 'acp', label: 'ACP' },
+                      ].map((option) => {
+                        const selected = value === option.value;
+                        return (
+                          <button
+                            key={option.value}
+                            type="button"
+                            aria-pressed={selected}
+                            onClick={() =>
+                              setDrafts((current) => ({
+                                ...current,
+                                [definition.key]: option.value,
+                              }))
+                            }
+                            className={`rounded px-3 py-2 text-sm transition-colors ${
+                              selected
+                                ? 'bg-adam-neutral-700 text-adam-neutral-50'
+                                : 'text-adam-neutral-400 hover:bg-adam-neutral-800 hover:text-adam-neutral-200'
+                            }`}
+                          >
+                            {option.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : definition.kind === 'enum' ? (
                     <select
                       value={value}
                       onChange={(event) =>
@@ -211,7 +244,7 @@ export function AiRuntimeSettings() {
                           [definition.key]: event.target.value,
                         }))
                       }
-                      className="h-10 w-full rounded-md border border-adam-neutral-700 bg-adam-background-2 px-3 text-sm text-adam-neutral-100"
+                      className="border-adam-neutral-700 bg-adam-background-2 text-adam-neutral-100 h-10 w-full rounded-md border px-3 text-sm"
                     >
                       {(definition.options ?? []).map((option) => (
                         <option key={option} value={option}>
@@ -234,10 +267,10 @@ export function AiRuntimeSettings() {
                       }
                     />
                   )}
-                  <p className="text-[11px] leading-relaxed text-adam-neutral-400">
+                  <p className="text-adam-neutral-400 text-[11px] leading-relaxed">
                     {definition.description}
                   </p>
-                  <p className="text-[11px] text-adam-neutral-500">
+                  <p className="text-adam-neutral-500 text-[11px]">
                     Repository default: {String(definition.defaultValue)}
                     {definition.min !== undefined &&
                     definition.max !== undefined

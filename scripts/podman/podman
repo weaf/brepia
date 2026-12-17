@@ -18,7 +18,13 @@ if [[ "${1:-}" == "cp" && "${2:-}" == "-" && "${3:-}" == *:* ]]; then
   tmpdir="$(mktemp -d "${TMPDIR:-/tmp}/brepia-podman-cp.XXXXXX")"
   cleanup_cp_stdin() { rm -rf -- "${tmpdir}"; }
   trap cleanup_cp_stdin EXIT INT TERM
-  tar -xf - -C "${tmpdir}"
+  # Preserve the permissions encoded in Supabase CLI's Docker-compatible
+  # tar stream. Dquarkd intentionally runs with umask 0077; allowing that
+  # umask to narrow extracted top-level directories (for example /usr) makes
+  # `podman cp` apply those narrowed modes to the container filesystem and can
+  # prevent the postgres user from loading shared libraries during shadow DB
+  # startup.
+  tar --same-permissions -xf - -C "${tmpdir}"
   "${REAL_PODMAN}" cp "${tmpdir}/." "${3}"
   exit $?
 fi

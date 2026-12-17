@@ -1,3 +1,16 @@
+import type { ThreeMfExporter } from '@/lib/openScadExportFormats';
+import { SavedVariantsPanel } from '@/components/parameter/SavedVariantsPanel';
+import {
+  parseOpenScadPresetJson,
+  serializeOpenScadPresetJson,
+} from '@/lib/openScadPresets';
+import type { SavedVariantAction } from '@/lib/savedVariantActions';
+import {
+  savedVariantContext,
+  persistSavedVariantAction,
+} from '@/lib/savedVariantPersistence';
+import { useToast } from '@/hooks/use-toast';
+import { downloadFile } from '@/utils/downloadUtils';
 import { ChatTitle } from '@/components/chat/ChatTitle';
 import { ChatSession } from '@/components/chat/ChatSession';
 import { CreateIcon } from '@/components/icons/ui/CreateIcon';
@@ -105,7 +118,7 @@ export default function EditorView() {
 
   if (isConversationLoading) {
     return (
-      <div className="flex h-full w-full items-center justify-center bg-adam-bg-secondary-dark text-adam-text-primary">
+      <div className="bg-adam-bg-secondary-dark text-adam-text-primary flex h-full w-full items-center justify-center">
         <ActivityIndicator label="Loading conversation" />
       </div>
     );
@@ -113,7 +126,7 @@ export default function EditorView() {
 
   if (!conversation) {
     return (
-      <div className="flex h-full w-full flex-col items-center justify-center bg-adam-bg-secondary-dark text-adam-text-primary">
+      <div className="bg-adam-bg-secondary-dark text-adam-text-primary flex h-full w-full flex-col items-center justify-center">
         <span className="text-2xl font-medium">404</span>
         <span className="text-sm">Conversation not found</span>
       </div>
@@ -188,9 +201,21 @@ function ConversationEditor() {
     },
     [conversation, updateConversation],
   );
+  const { toast } = useToast();
+  const variantBusyRef = useRef(false);
+  const [variantBusy, setVariantBusy] = useState(false);
+  const activePreviewRef = useRef<ActivePreview>(null);
   const [activePreview, setActivePreview] = useState<ActivePreview>(null);
   const [parameters, setParameters] = useState<Parameter[]>([]);
   const [currentOutput, setCurrentOutput] = useState<Blob | undefined>();
+  const [threeMfExporter, setThreeMfExporter] =
+    useState<ThreeMfExporter | null>(null);
+  const handleThreeMfExporterChange = useCallback(
+    (exporter: ThreeMfExporter | null) => {
+      setThreeMfExporter(() => exporter);
+    },
+    [],
+  );
   const [dxfExporter, setDxfExporter] = useState<DxfExporter | null>(null);
   const [mobilePreviewVersion, setMobilePreviewVersion] = useState(0);
   // Streaming flag surfaced from <ChatSession>. While true, the preview
@@ -261,6 +286,8 @@ function ConversationEditor() {
   // to keep `chat.messages` aligned. ──────────────────────────────────
   const handleSendParts = useCallback(
     async (parts: AppUIMessage['parts']) => {
+      if (variantBusyRef.current)
+        throw new Error('Wait for the variant save to finish.');
       if (!user?.id) throw new Error('User must be authenticated');
       await ensureInputRecords({
         parts,
@@ -301,6 +328,8 @@ function ConversationEditor() {
 
   const handleEdit = useCallback(
     async (original: ChatMessage, parts: AppUIMessage['parts']) => {
+      if (variantBusyRef.current)
+        throw new Error('Wait for the variant save to finish.');
       if (!user?.id) throw new Error('User must be authenticated');
       await ensureInputRecords({
         parts,
@@ -427,6 +456,7 @@ function ConversationEditor() {
   // mesh lands, or by the user clicking the Eye icon on a bubble). ──────
   const handleViewArtifact = useCallback(
     (artifact: ParametricArtifact, messageId: string) => {
+      activePreviewRef.current = { type: 'artifact', messageId, artifact };
       const code = getParametricArtifactEntrypointCode(artifact);
       baseCodeRef.current = code;
       // Parameters are derived from the OpenSCAD source — same code always
@@ -441,14 +471,17 @@ function ConversationEditor() {
       setParameters(mergeParameterDefaults(code, originalCode));
       setCurrentOutput(undefined);
       setDxfExporter(() => null);
+      setThreeMfExporter(() => null);
       setActivePreview({ type: 'artifact', messageId, artifact });
       setMobilePreviewVersion((version) => version + 1);
     },
     [conversation.id, queryClient],
   );
   const handleViewMesh = useCallback((meshId: string, messageId: string) => {
+    activePreviewRef.current = { type: 'mesh', messageId, meshId };
     setCurrentOutput(undefined);
     setDxfExporter(() => null);
+    setThreeMfExporter(() => null);
     setActivePreview({ type: 'mesh', messageId, meshId });
     setMobilePreviewVersion((version) => version + 1);
   }, []);
@@ -476,7 +509,9 @@ function ConversationEditor() {
       artifact: ParametricArtifact,
       originalCode: string | null,
     ) => {
-      const row = dbMessages.find((message) => message.id === messageId);
+      const row = queryClient
+        .getQueryData<Message[]>(['messages', conversation.id])
+        ?.find((message) => message.id === messageId);
       if (!row) return;
       const nextParts = replaceBuildParametricModelOutput(row.parts, artifact);
       // Lazily capture the current authored baseline the first time a
@@ -514,7 +549,7 @@ function ConversationEditor() {
           ),
       );
     },
-    [conversation.id, dbMessages, queryClient],
+    [conversation.id, queryClient],
   );
 
   // Flush queued parameter writes one at a time. Each `changeParameters`
@@ -544,7 +579,12 @@ function ConversationEditor() {
 
   const changeParameters = useCallback(
     (nextParameters: Parameter[]) => {
-      if (!baseCodeRef.current || activePreview?.type !== 'artifact') return;
+      if (
+        variantBusyRef.current ||
+        !baseCodeRef.current ||
+        activePreview?.type !== 'artifact'
+      )
+        return;
       let nextCode = baseCodeRef.current;
       for (const parameter of nextParameters) {
         nextCode = updateParameter(nextCode, parameter);
@@ -554,10 +594,11 @@ function ConversationEditor() {
         activePreview.artifact,
         nextCode,
       );
-      setActivePreview({
+      activePreviewRef.current = {
         ...activePreview,
         artifact: updatedArtifact,
-      });
+      };
+      setActivePreview(activePreviewRef.current);
       // Skip the DB write while a stream is landing on this branch —
       // `handleToolOutput` owns the row's parts during a stream and would
       // clobber (or be clobbered by) a concurrent parameter write. The live
@@ -589,6 +630,8 @@ function ConversationEditor() {
 
   const handleProjectFileSave = useCallback(
     async (path: string, content: string) => {
+      if (variantBusyRef.current)
+        throw new Error('Wait for the variant save to finish.');
       if (activePreview?.type !== 'artifact') {
         throw new Error('No OpenSCAD project is active.');
       }
@@ -598,81 +641,244 @@ function ConversationEditor() {
         );
       }
 
-      await waitForParameterWrites();
+      variantBusyRef.current = true;
+      setVariantBusy(true);
+      try {
+        await waitForParameterWrites();
 
-      // A stream can start while queued parameter writes are draining. Re-check
-      // the live ref before touching the assistant row so tool-output persistence
-      // and direct project-file persistence can never race each other.
-      if (isChatStreamingRef.current) {
-        throw new Error(
-          'Project file editing is disabled while the current AI turn is streaming.',
-        );
-      }
+        // A stream can start while queued parameter writes are draining. Re-check
+        // the live ref before touching the assistant row so tool-output persistence
+        // and direct project-file persistence can never race each other.
+        if (isChatStreamingRef.current) {
+          throw new Error(
+            'Project file editing is disabled while the current AI turn is streaming.',
+          );
+        }
 
-      const isEntrypoint =
-        path === activePreview.artifact.project.entrypointPath;
-      const updatedArtifact: ParametricArtifact = {
-        ...activePreview.artifact,
-        project: replaceOpenScadProjectFileContent(
-          activePreview.artifact.project,
-          path,
-          content,
-        ),
-      };
-      const row = queryClient
-        .getQueryData<Message[]>(['messages', conversation.id])
-        ?.find((message) => message.id === activePreview.messageId);
-      if (!row) {
-        throw new Error('The project message is no longer available.');
-      }
-
-      const nextParts = replaceBuildParametricModelOutput(
-        row.parts,
-        updatedArtifact,
-      );
-      // A direct entrypoint edit is an authored source change, not a parameter
-      // control mutation. Rebase the parameter-default anchor to exactly the
-      // saved source. Support-file saves remain parts-only and therefore leave
-      // message metadata untouched.
-      const nextMetadata = isEntrypoint
-        ? { ...row.metadata, originalCode: content }
-        : undefined;
-      await persistAssistantParts({
-        conversationId: conversation.id,
-        messageId: activePreview.messageId,
-        parts: nextParts,
-        metadata: nextMetadata,
-      });
-      queryClient.setQueryData(
-        ['messages', conversation.id],
-        (old: Message[] | undefined): Message[] =>
-          (old ?? []).map((message) =>
-            message.id === activePreview.messageId
-              ? {
-                  ...message,
-                  parts: nextParts,
-                  ...(nextMetadata ? { metadata: nextMetadata } : {}),
-                }
-              : message,
+        const isEntrypoint =
+          path === activePreview.artifact.project.entrypointPath;
+        const updatedArtifact: ParametricArtifact = {
+          ...activePreview.artifact,
+          project: replaceOpenScadProjectFileContent(
+            activePreview.artifact.project,
+            path,
+            content,
           ),
-      );
-      setActivePreview((current) =>
-        current?.type === 'artifact' &&
-        current.messageId === activePreview.messageId
-          ? { ...current, artifact: updatedArtifact }
-          : current,
-      );
-      if (isEntrypoint) {
-        // Parameter controls must build future edits from the newly authored
-        // source, never from the pre-save entrypoint held by baseCodeRef.
-        baseCodeRef.current = content;
-        setParameters(parseParameters(content));
+        };
+        const row = queryClient
+          .getQueryData<Message[]>(['messages', conversation.id])
+          ?.find((message) => message.id === activePreview.messageId);
+        if (!row) {
+          throw new Error('The project message is no longer available.');
+        }
+
+        const nextParts = replaceBuildParametricModelOutput(
+          row.parts,
+          updatedArtifact,
+        );
+        // A direct entrypoint edit is an authored source change, not a parameter
+        // control mutation. Rebase the parameter-default anchor to exactly the
+        // saved source. Support-file saves remain parts-only and therefore leave
+        // message metadata untouched.
+        const nextMetadata = isEntrypoint
+          ? { ...row.metadata, originalCode: content }
+          : undefined;
+        await persistAssistantParts({
+          conversationId: conversation.id,
+          messageId: activePreview.messageId,
+          parts: nextParts,
+          metadata: nextMetadata,
+        });
+        queryClient.setQueryData(
+          ['messages', conversation.id],
+          (old: Message[] | undefined): Message[] =>
+            (old ?? []).map((message) =>
+              message.id === activePreview.messageId
+                ? {
+                    ...message,
+                    parts: nextParts,
+                    ...(nextMetadata ? { metadata: nextMetadata } : {}),
+                  }
+                : message,
+            ),
+        );
+        if (
+          activePreviewRef.current?.type === 'artifact' &&
+          activePreviewRef.current.messageId === activePreview.messageId
+        ) {
+          activePreviewRef.current = {
+            ...activePreviewRef.current,
+            artifact: updatedArtifact,
+          };
+        }
+        setActivePreview((current) =>
+          current?.type === 'artifact' &&
+          current.messageId === activePreview.messageId
+            ? { ...current, artifact: updatedArtifact }
+            : current,
+        );
+        if (isEntrypoint) {
+          // Parameter controls must build future edits from the newly authored
+          // source, never from the pre-save entrypoint held by baseCodeRef.
+          baseCodeRef.current = content;
+          setParameters(parseParameters(content));
+        }
+        setCurrentOutput(undefined);
+        setDxfExporter(() => null);
+        setThreeMfExporter(() => null);
+      } finally {
+        variantBusyRef.current = false;
+        setVariantBusy(false);
       }
-      setCurrentOutput(undefined);
-      setDxfExporter(() => null);
     },
     [activePreview, conversation.id, queryClient, waitForParameterWrites],
   );
+
+  // Each build tool call owns its variants; conversation/message caches remain
+  // the sole persisted source. A new build or entrypoint gets a different key.
+  const variantContext = (preview: NonNullable<ActivePreview>) => {
+    if (preview.type !== 'artifact')
+      throw new Error('No OpenSCAD project is active.');
+    const row = queryClient
+      .getQueryData<Message[]>(['messages', conversation.id])
+      ?.find((message) => message.id === preview.messageId);
+    return savedVariantContext(row, preview.artifact);
+  };
+
+  const runVariantAction = async (
+    action: SavedVariantAction,
+    target: string,
+    targetKey: string,
+  ) => {
+    if (variantBusyRef.current) return;
+    variantBusyRef.current = true;
+    setVariantBusy(true);
+    try {
+      await waitForParameterWrites();
+      const preview = activePreviewRef.current;
+      if (
+        isChatStreamingRef.current ||
+        preview?.type !== 'artifact' ||
+        preview.messageId !== target
+      ) {
+        throw new Error(
+          'Project changed or AI is streaming. Try again when idle.',
+        );
+      }
+      const context = variantContext(preview);
+      if (!context || context.key !== targetKey)
+        throw new Error(
+          'The current build is not available for saved variants.',
+        );
+      const result = await persistSavedVariantAction(
+        context.row,
+        preview.artifact,
+        action,
+      );
+      const artifact = result.artifact;
+      const { parts, metadata } = result.row;
+      queryClient.setQueryData(
+        ['messages', conversation.id],
+        (old: Message[] | undefined) =>
+          (old ?? []).map((message) =>
+            message.id === target ? { ...message, parts, metadata } : message,
+          ),
+      );
+      if (
+        activePreviewRef.current?.type === 'artifact' &&
+        activePreviewRef.current.messageId === target
+      ) {
+        activePreviewRef.current = { ...preview, artifact };
+        setActivePreview(activePreviewRef.current);
+        const code = getParametricArtifactEntrypointCode(artifact);
+        baseCodeRef.current = code;
+        setParameters(mergeParameterDefaults(code, metadata.originalCode));
+        if (artifact.project !== preview.artifact.project) {
+          setCurrentOutput(undefined);
+          setDxfExporter(() => null);
+          setThreeMfExporter(() => null);
+        }
+      }
+      toast({
+        title: 'Saved variants',
+        description: result.skipped.length
+          ? 'Saved. Skipped incompatible or unknown parameters: ' +
+            result.skipped.join(', ')
+          : 'Saved to this project.',
+      });
+    } catch (cause) {
+      toast({
+        title: 'Variant not saved',
+        description: cause instanceof Error ? cause.message : 'Save failed.',
+        variant: 'destructive',
+      });
+    } finally {
+      variantBusyRef.current = false;
+      setVariantBusy(false);
+    }
+  };
+
+  const renderSavedVariants = (flushParameters: () => void) => {
+    if (activePreview?.type !== 'artifact') return null;
+    const target = activePreview.messageId;
+    const context = variantContext(activePreview);
+    if (!context) return null;
+    const { saved } = context;
+    const run = (action: SavedVariantAction) => {
+      const current = activePreviewRef.current;
+      if (
+        current?.type !== 'artifact' ||
+        current.messageId !== target ||
+        variantContext(current)?.key !== context.key
+      ) {
+        toast({
+          title: 'Variant not saved',
+          description: 'Project changed. Try again in the current project.',
+          variant: 'destructive',
+        });
+        return;
+      }
+      flushParameters();
+      void runVariantAction(action, target, context.key);
+    };
+    return (
+      <fieldset disabled={isChatStreaming || variantBusy} className="min-w-0">
+        <SavedVariantsPanel
+          key={target}
+          saved={saved}
+          onCreate={(name) => run({ type: 'create', name })}
+          onApply={(name) => run({ type: 'select', name })}
+          onUpdate={() => run({ type: 'update' })}
+          onRename={(name) => run({ type: 'rename', name })}
+          onDelete={() => run({ type: 'delete' })}
+          onReset={() => run({ type: 'reset' })}
+          onImport={async (file) => {
+            // Capture the owning message before reading a file asynchronously.
+            try {
+              if (file.size > 2 * 1024 * 1024)
+                throw new Error('JSON file exceeds 2 MB.');
+              const sets = parseOpenScadPresetJson(await file.text());
+              run({ type: 'import', sets });
+            } catch (cause) {
+              toast({
+                title: 'Import failed',
+                description:
+                  cause instanceof Error ? cause.message : 'Invalid JSON.',
+                variant: 'destructive',
+              });
+            }
+          }}
+          onExport={() =>
+            downloadFile({
+              content: serializeOpenScadPresetJson(saved.parameterSets),
+              filename: 'openscad-presets.json',
+              mimeType: 'application/json',
+            })
+          }
+        />
+      </fieldset>
+    );
+  };
 
   const updatePrivacy = useCallback(
     (privacy: 'public' | 'private') => {
@@ -708,7 +914,7 @@ function ConversationEditor() {
   // first frame.
   if (!areMessagesFetched) {
     return (
-      <div className="flex h-full w-full items-center justify-center bg-adam-bg-secondary-dark text-adam-text-primary">
+      <div className="bg-adam-bg-secondary-dark text-adam-text-primary flex h-full w-full items-center justify-center">
         <ActivityIndicator label="Loading messages" />
       </div>
     );
@@ -752,7 +958,7 @@ function ConversationEditor() {
                 <PopoverTrigger asChild>
                   <Button
                     variant="ghost"
-                    className="flex h-8 items-center gap-2 rounded-full px-3 text-adam-text-primary hover:bg-adam-neutral-950 hover:text-adam-neutral-10 focus-visible:ring-0"
+                    className="text-adam-text-primary hover:bg-adam-neutral-950 hover:text-adam-neutral-10 flex h-8 items-center gap-2 rounded-full px-3 focus-visible:ring-0"
                   >
                     <Share className="h-[14px] w-[14px] min-w-[14px]" />
                     <span>Share</span>
@@ -760,7 +966,7 @@ function ConversationEditor() {
                 </PopoverTrigger>
                 <PopoverContent
                   align="end"
-                  className="w-72 rounded-xl bg-adam-background-1 p-3"
+                  className="bg-adam-background-1 w-72 rounded-xl p-3"
                 >
                   <ShareContent
                     conversationId={conversation.id}
@@ -790,7 +996,7 @@ function ConversationEditor() {
                 }}
                 aria-label="New Creation"
               >
-                <CreateIcon className="h-5 w-5 text-adam-text-primary" />
+                <CreateIcon className="text-adam-text-primary h-5 w-5" />
               </Button>
             </div>
           </div>
@@ -818,7 +1024,7 @@ function ConversationEditor() {
         </>
       }
       previewSlot={
-        <div className="flex h-full w-full items-center justify-center bg-adam-neutral-700">
+        <div className="bg-adam-neutral-700 flex h-full w-full items-center justify-center">
           {isChatStreaming ? (
             <Loader showLoadingText />
           ) : activePreview?.type === 'artifact' ? (
@@ -827,18 +1033,20 @@ function ConversationEditor() {
               color="#00A6FF"
               onOutputChange={setCurrentOutput}
               onDxfExportChange={handleDxfExporterChange}
+              onThreeMfExportChange={handleThreeMfExporterChange}
+              onSaveFile={handleProjectFileSave}
             />
           ) : activePreview?.type === 'mesh' ? (
             <MeshPreview meshId={activePreview.meshId} />
           ) : (
-            <div className="text-sm text-adam-text-secondary">
+            <div className="text-adam-text-secondary text-sm">
               Send a message to start creating
             </div>
           )}
         </div>
       }
       mobilePreviewSlot={
-        <div className="flex h-full w-full items-center justify-center bg-adam-bg-secondary-dark">
+        <div className="bg-adam-bg-secondary-dark flex h-full w-full items-center justify-center">
           {isChatStreaming ? (
             <Loader showLoadingText />
           ) : activePreview?.type === 'artifact' ? (
@@ -847,13 +1055,15 @@ function ConversationEditor() {
               color="#00A6FF"
               onOutputChange={setCurrentOutput}
               onDxfExportChange={handleDxfExporterChange}
+              onThreeMfExportChange={handleThreeMfExporterChange}
+              onSaveFile={handleProjectFileSave}
               isMobile={true}
               backgroundColor="#212121"
             />
           ) : activePreview?.type === 'mesh' ? (
             <MeshPreview meshId={activePreview.meshId} />
           ) : (
-            <div className="text-sm text-adam-text-secondary">
+            <div className="text-adam-text-secondary text-sm">
               Send a message to start creating
             </div>
           )}
@@ -873,14 +1083,17 @@ function ConversationEditor() {
                 : undefined
             }
             onSaveFile={handleProjectFileSave}
-            disabled={isChatStreaming}
+            disabled={isChatStreaming || variantBusy}
           />
           <div className="min-h-0 flex-1">
             <ParameterSection
               parameters={parameters}
+              renderSavedVariants={renderSavedVariants}
+              disabled={isChatStreaming || variantBusy}
               onParameterChange={changeParameters}
               currentOutput={currentOutput}
               dxfExporter={dxfExporter}
+              threeMfExporter={threeMfExporter}
               project={
                 activePreview?.type === 'artifact'
                   ? activePreview.artifact.project
@@ -905,14 +1118,17 @@ function ConversationEditor() {
                 : undefined
             }
             onSaveFile={handleProjectFileSave}
-            disabled={isChatStreaming}
+            disabled={isChatStreaming || variantBusy}
           />
           <div className="min-h-0 flex-1">
             <ParameterSheetContent
               parameters={parameters}
+              renderSavedVariants={renderSavedVariants}
+              disabled={isChatStreaming || variantBusy}
               onParameterChange={changeParameters}
               currentOutput={currentOutput}
               dxfExporter={dxfExporter}
+              threeMfExporter={threeMfExporter}
               project={
                 activePreview?.type === 'artifact'
                   ? activePreview.artifact.project

@@ -135,6 +135,13 @@
       "default": 3,
       "min": 1,
       "max": 10
+    },
+    "transport.codingAgentTransport": {
+      "label": "Coding agent transport",
+      "description": "Affects OpenCode/Codex coding agents for Generative/parametric work; Standard uses the existing transport and ACP uses the experimental ACP adapter.",
+      "type": "enum",
+      "default": "standard",
+      "options": ["standard", "acp"]
     }
   }
 }

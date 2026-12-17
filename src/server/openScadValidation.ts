@@ -12,6 +12,7 @@ import {
 } from '@shared/openScadProject';
 import { validateOpenScadProjectReferences } from '@shared/openScadProjectReferences';
 import type { ServerOpenScadProjectAssetResolver } from './openScadProjectAssetStorage';
+import { openScadInvalid3dDiagnostics } from '@/lib/openScadDiagnostics';
 
 export type OpenScadValidation = {
   valid: boolean;
@@ -28,7 +29,7 @@ function compile(
   return new Promise((resolve, reject) => {
     const child = spawn(
       '/usr/bin/openscad',
-      ['--export-format', 'binstl', '--quiet', '-o', outputPath, sourcePath],
+      ['--export-format', 'binstl', '-o', outputPath, sourcePath],
       { stdio: ['ignore', 'ignore', 'pipe'] },
     );
     let diagnostics = '';
@@ -98,7 +99,13 @@ export async function validateOpenScadProject(
 
     const sourcePath = join(dir, ...normalized.entrypointPath.split('/'));
     const result = await compile(sourcePath, outputPath, signal);
-    if (result.exitCode !== 0) {
+    // OpenSCAD may emit an STL and return exit code 0 while reporting a
+    // fatal modeling error (e.g. a nonfinite polygon coordinate).
+    // Never accept that partial geometry as a valid model.
+    if (
+      result.exitCode !== 0 ||
+      openScadInvalid3dDiagnostics(result.diagnostics).length > 0
+    ) {
       return {
         valid: false,
         exitCode: result.exitCode,

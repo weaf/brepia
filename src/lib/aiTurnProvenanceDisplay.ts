@@ -56,12 +56,8 @@ export function buildAiTurnProvenanceLines({
     const aiModelId = metadata.actualModel ?? metadata.agentModel;
     const meshModelId = metadata.model;
     return [
-      ...(aiModelId
-        ? [`AI: ${findModelName(aiModelId, aiModels)}`]
-        : []),
-      ...(meshModelId
-        ? [`3D: ${findModelName(meshModelId, meshModels)}`]
-        : []),
+      ...(aiModelId ? [`AI: ${findModelName(aiModelId, aiModels)}`] : []),
+      ...(meshModelId ? [`3D: ${findModelName(meshModelId, meshModels)}`] : []),
     ];
   }
 
@@ -91,6 +87,18 @@ export function buildAiTurnProvenanceLines({
 
   if (transportKind === 'cli-agent') {
     return [`CLI agent · ${modelName}`];
+  }
+
+  if (transportKind === 'acp') {
+    if (metadata.agentKind === 'opencode') {
+      return [
+        `ACP · OpenCode · ${withoutTransportPrefix(modelName, 'opencode')}`,
+      ];
+    }
+    if (metadata.agentKind === 'codex') {
+      return [`ACP · Codex · ${withoutTransportPrefix(modelName, 'codex')}`];
+    }
+    return [`ACP · ${modelName}`];
   }
 
   return [modelName];

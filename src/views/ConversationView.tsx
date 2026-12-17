@@ -5,7 +5,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
-import { Separator } from '@/components/ui/separator';
+import { Separator as UiSeparator } from '@/components/ui/separator';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { cn } from '@/lib/utils';
 import * as SheetPrimitive from '@radix-ui/react-dialog';
@@ -21,10 +21,11 @@ import {
   useState,
 } from 'react';
 import {
-  type ImperativePanelHandle,
+  type PanelImperativeHandle,
+  type GroupImperativeHandle,
   Panel,
-  PanelGroup,
-  PanelResizeHandle,
+  Group,
+  Separator as PanelSeparator,
 } from 'react-resizable-panels';
 
 const PANEL_SIZES = {
@@ -33,6 +34,10 @@ const PANEL_SIZES = {
   PARAMETERS: { DEFAULT: 30, MIN: 320, MAX: 384 },
 } as const;
 const MOBILE_SHEET_DISMISS_THRESHOLD = 48;
+
+// react-resizable-panels v4 treats numeric Panel size props as *pixels*.
+// The values computed below represent percentages and must be explicit strings.
+const panelPercent = (value: number): `${number}%` => `${value}%`;
 
 interface ConversationViewProps {
   chatPanelSlot: ReactNode;
@@ -73,8 +78,9 @@ export function ConversationView({
   mobilePreviewVersion = 0,
   hasParameters,
 }: ConversationViewProps) {
-  const chatPanelRef = useRef<ImperativePanelHandle>(null);
-  const parametersPanelRef = useRef<ImperativePanelHandle>(null);
+  const chatPanelRef = useRef<PanelImperativeHandle>(null);
+  const parametersPanelRef = useRef<PanelImperativeHandle>(null);
+  const editorGroupRef = useRef<GroupImperativeHandle>(null);
   const resizeObserverRef = useRef<ResizeObserver | null>(null);
   const [containerWidth, setContainerWidth] = useState(0);
   const [isChatCollapsed, setIsChatCollapsed] = useState(false);
@@ -138,6 +144,26 @@ export function ConversationView({
     return { defaultSize, minSize, maxSize };
   }, [containerWidth]);
 
+  const previewPanelDefaultSize = useMemo(() => {
+    if (!hasParameters) return PANEL_SIZES.PREVIEW.DEFAULT;
+
+    // The chat and parameter defaults are derived from pixel constraints. At
+    // narrower desktop widths their percentages can otherwise leave the
+    // preview's fixed 45% default over 100%, placing the parameter panel
+    // underneath the preview's scroll layer.
+    return Math.max(
+      PANEL_SIZES.PREVIEW.MIN,
+      Math.min(
+        PANEL_SIZES.PREVIEW.DEFAULT,
+        100 - chatPanelSizes.defaultSize - parametersPanelSizes.defaultSize,
+      ),
+    );
+  }, [
+    chatPanelSizes.defaultSize,
+    hasParameters,
+    parametersPanelSizes.defaultSize,
+  ]);
+
   // Parameters panel collapses to 0 when there's no artifact and expands when
   // one arrives. Matches the legacy ParametricView pattern verbatim so the
   // first-paint width settles without a flash.
@@ -147,10 +173,23 @@ export function ConversationView({
     if (hasParameters) {
       panel.expand();
       setIsParametersCollapsed(false);
+      if (containerWidth > 0) {
+        editorGroupRef.current?.setLayout({
+          'chat-panel': chatPanelSizes.defaultSize,
+          'preview-panel': previewPanelDefaultSize,
+          'parameters-panel': parametersPanelSizes.defaultSize,
+        });
+      }
     } else {
       panel.collapse();
     }
-  }, [hasParameters]);
+  }, [
+    chatPanelSizes.defaultSize,
+    containerWidth,
+    hasParameters,
+    parametersPanelSizes.defaultSize,
+    previewPanelDefaultSize,
+  ]);
 
   const handleChatCollapse = useCallback(() => {
     chatPanelRef.current?.collapse();
@@ -236,7 +275,7 @@ export function ConversationView({
         className="relative h-full w-full overflow-hidden bg-[#292828]"
         ref={setContainerRef}
       >
-        <div className="flex h-full min-w-0 flex-col items-center bg-adam-bg-secondary-dark">
+        <div className="bg-adam-bg-secondary-dark flex h-full min-w-0 flex-col items-center">
           {chatPanelSlot}
         </div>
 
@@ -247,9 +286,9 @@ export function ConversationView({
           <SheetPrimitive.Portal>
             <SheetPrimitive.Content
               className={cn(
-                'fixed z-50 shadow-[0_0_10px_rgba(0,0,0,0.5)] transition ease-in-out data-[state=closed]:duration-300 data-[state=open]:duration-500 data-[state=open]:animate-in data-[state=closed]:animate-out',
-                'inset-x-0 bottom-0 data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom',
-                'rounded-t-3xl bg-adam-bg-secondary-dark',
+                'data-[state=open]:animate-in data-[state=closed]:animate-out fixed z-50 shadow-[0_0_10px_rgba(0,0,0,0.5)] transition ease-in-out data-[state=closed]:duration-300 data-[state=open]:duration-500',
+                'data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom inset-x-0 bottom-0',
+                'bg-adam-bg-secondary-dark rounded-t-3xl',
               )}
               style={{ height: mobileSheetHeight }}
             >
@@ -303,9 +342,9 @@ export function ConversationView({
                 {hasParameters && (
                   <>
                     <div className="w-full px-4">
-                      <Separator className="w-full bg-adam-neutral-700" />
+                      <UiSeparator className="bg-adam-neutral-700 w-full" />
                     </div>
-                    <div className="min-h-0 min-w-0 w-full flex-1 overflow-hidden">
+                    <div className="min-h-0 w-full min-w-0 flex-1 overflow-hidden">
                       {mobileParametersSlot ?? parametersSlot}
                     </div>
                   </>
@@ -323,32 +362,32 @@ export function ConversationView({
       className="flex h-full w-full min-w-0 overflow-hidden bg-[#292828]"
       ref={setContainerRef}
     >
-      <PanelGroup
-        direction="horizontal"
+      <Group
+        orientation="horizontal"
+        groupRef={editorGroupRef}
         className="h-full w-full min-w-0 overflow-hidden"
-        autoSaveId="editor-panels"
+        id="editor-panels"
       >
         <Panel
           collapsible
-          ref={chatPanelRef}
-          defaultSize={chatPanelSizes.defaultSize}
-          minSize={chatPanelSizes.minSize}
-          maxSize={chatPanelSizes.maxSize}
+          panelRef={chatPanelRef}
+          defaultSize={panelPercent(chatPanelSizes.defaultSize)}
+          minSize={panelPercent(chatPanelSizes.minSize)}
+          maxSize={panelPercent(chatPanelSizes.maxSize)}
           id="chat-panel"
-          order={0}
           className="min-w-0 overflow-hidden"
         >
-          <div className="relative flex h-full min-w-0 flex-col border-r border-adam-neutral-700 bg-adam-bg-secondary-dark">
+          <div className="border-adam-neutral-700 bg-adam-bg-secondary-dark relative flex h-full min-w-0 flex-col border-r">
             {chatPanelSlot}
           </div>
         </Panel>
 
-        <PanelResizeHandle className="resize-handle group relative">
+        <PanelSeparator className="resize-handle group relative">
           {!isChatCollapsed && (
-            <div className="absolute left-1 top-1/2 z-50 -translate-y-1/2 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
+            <div className="absolute top-1/2 left-1 z-50 -translate-y-1/2 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
               <Button
                 variant="ghost"
-                className="rounded-l-none rounded-r-lg border-b border-r border-t border-gray-200/20 bg-adam-bg-secondary-dark p-2 text-adam-text-primary transition-colors [@media(hover:hover)]:hover:bg-adam-neutral-950 [@media(hover:hover)]:hover:text-adam-neutral-10"
+                className="bg-adam-bg-secondary-dark text-adam-text-primary [@media(hover:hover)]:hover:bg-adam-neutral-950 [@media(hover:hover)]:hover:text-adam-neutral-10 rounded-l-none rounded-r-lg border-t border-r border-b border-gray-200/20 p-2 transition-colors"
                 onClick={handleChatCollapse}
               >
                 <ChevronsRight className="h-5 w-5 rotate-180" />
@@ -356,11 +395,11 @@ export function ConversationView({
             </div>
           )}
           {isChatCollapsed && (
-            <div className="absolute left-0 top-1/2 z-50 -translate-y-1/2">
+            <div className="absolute top-1/2 left-0 z-50 -translate-y-1/2">
               <Button
                 aria-label="Expand chat panel"
                 onClick={handleChatExpand}
-                className="flex h-[100px] w-9 flex-col items-center rounded-l-none rounded-r-lg bg-adam-bg-secondary-dark px-1.5 py-2 text-adam-text-primary"
+                className="bg-adam-bg-secondary-dark text-adam-text-primary flex h-[100px] w-9 flex-col items-center rounded-l-none rounded-r-lg px-1.5 py-2"
               >
                 <ChevronsRight className="h-5 w-5 text-white" />
                 <div className="flex flex-1 items-center justify-center">
@@ -371,19 +410,18 @@ export function ConversationView({
               </Button>
             </div>
           )}
-        </PanelResizeHandle>
+        </PanelSeparator>
 
         <Panel
-          defaultSize={
-            PANEL_SIZES.PREVIEW.DEFAULT +
-            (hasParameters ? 0 : parametersPanelSizes.defaultSize)
-          }
-          minSize={
+          defaultSize={panelPercent(
+            previewPanelDefaultSize +
+              (hasParameters ? 0 : parametersPanelSizes.defaultSize),
+          )}
+          minSize={panelPercent(
             PANEL_SIZES.PREVIEW.MIN +
-            (hasParameters ? 0 : parametersPanelSizes.minSize)
-          }
+              (hasParameters ? 0 : parametersPanelSizes.minSize),
+          )}
           id="preview-panel"
-          order={1}
           className="min-w-0 overflow-hidden"
         >
           {previewSlot}
@@ -392,18 +430,18 @@ export function ConversationView({
         {/* Parameter panel mount stays stable; collapses to 0 when no artifact
             so react-resizable-panels doesn't reshuffle layout when the user
             switches between mesh and parametric outputs. */}
-        <PanelResizeHandle
+        <PanelSeparator
           disabled={!hasParameters}
           className={cn(
             'resize-handle group relative',
-            !hasParameters && 'pointer-events-none !w-0 before:hidden',
+            !hasParameters && 'pointer-events-none w-0! before:hidden',
           )}
         >
           {hasParameters && !isParametersCollapsed && (
-            <div className="absolute right-1 top-1/2 z-50 -translate-y-1/2 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
+            <div className="absolute top-1/2 right-1 z-50 -translate-y-1/2 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
               <Button
                 variant="ghost"
-                className="rounded-l-lg rounded-r-none border-b border-l border-t border-gray-200/20 bg-adam-bg-secondary-dark p-2 text-adam-text-primary transition-colors [@media(hover:hover)]:hover:bg-adam-neutral-950 [@media(hover:hover)]:hover:text-adam-neutral-10"
+                className="bg-adam-bg-secondary-dark text-adam-text-primary [@media(hover:hover)]:hover:bg-adam-neutral-950 [@media(hover:hover)]:hover:text-adam-neutral-10 rounded-l-lg rounded-r-none border-t border-b border-l border-gray-200/20 p-2 transition-colors"
                 onClick={handleParametersCollapse}
               >
                 <ChevronsRight className="h-5 w-5" />
@@ -411,11 +449,11 @@ export function ConversationView({
             </div>
           )}
           {hasParameters && isParametersCollapsed && (
-            <div className="absolute right-0 top-1/2 z-50 -translate-y-1/2">
+            <div className="absolute top-1/2 right-0 z-50 -translate-y-1/2">
               <Button
                 aria-label="Expand parameters panel"
                 onClick={handleParametersExpand}
-                className="flex h-[140px] w-9 flex-col items-center rounded-l-lg rounded-r-none bg-adam-bg-secondary-dark p-2 px-1.5 py-2 text-adam-text-primary"
+                className="bg-adam-bg-secondary-dark text-adam-text-primary flex h-[140px] w-9 flex-col items-center rounded-l-lg rounded-r-none p-2 px-1.5 py-2"
               >
                 <ChevronsRight className="mb-3 h-5 w-5 rotate-180 text-white" />
                 <div className="flex flex-1 items-center justify-center">
@@ -426,22 +464,21 @@ export function ConversationView({
               </Button>
             </div>
           )}
-        </PanelResizeHandle>
+        </PanelSeparator>
 
         <Panel
           collapsible
           collapsedSize={0}
-          ref={parametersPanelRef}
-          defaultSize={parametersPanelSizes.defaultSize}
-          minSize={parametersPanelSizes.minSize}
-          maxSize={parametersPanelSizes.maxSize}
+          panelRef={parametersPanelRef}
+          defaultSize={panelPercent(parametersPanelSizes.defaultSize)}
+          minSize={panelPercent(parametersPanelSizes.minSize)}
+          maxSize={panelPercent(parametersPanelSizes.maxSize)}
           id="parameters-panel"
-          order={2}
-          className="min-w-0 overflow-hidden"
+          className="relative z-10 min-w-0 overflow-hidden"
         >
           {hasParameters && parametersSlot}
         </Panel>
-      </PanelGroup>
+      </Group>
     </div>
   );
 }

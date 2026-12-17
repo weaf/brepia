@@ -69,13 +69,13 @@ export const AiPreferencesSchema = z.object({
   defaultCreativePromptProfileId: z
     .union([z.string().uuid(), z.null()])
     .default(null),
-  instructionProfileDefaults: InstructionProfileDefaultsSchema.default({}),
-  runtimeOverrides: RuntimeOverridesSchema.default({}),
+  instructionProfileDefaults: InstructionProfileDefaultsSchema.prefault({}),
+  runtimeOverrides: RuntimeOverridesSchema.prefault({}),
   defaultParametricModelId: nullableModelIdSchema.default(null),
   defaultCreativeModelId: nullableModelIdSchema.default(null),
   visionFastModelId: nullableModelIdSchema.default(null),
   visionDeepModelId: nullableModelIdSchema.default(null),
-  modelRouting: CreativeRuntimeModelRoutingSchema.default({}),
+  modelRouting: CreativeRuntimeModelRoutingSchema.prefault({}),
   createdAt: z.string().datetime().optional(),
   updatedAt: z.string().datetime().optional(),
 });

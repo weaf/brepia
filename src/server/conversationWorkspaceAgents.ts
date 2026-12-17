@@ -18,7 +18,7 @@ import {
 const AGENT_RECORD_SCHEMA_VERSION = 1 as const;
 const MAX_ERROR_MESSAGE_CHARS = 2_000;
 
-export type ConversationAgentTransport = 'cli' | 'streaming';
+export type ConversationAgentTransport = 'cli' | 'streaming' | 'acp';
 export type ConversationAgentTurnStatus = 'success' | 'error' | 'cancelled';
 export type ConversationAgentResultKind = 'code' | 'message' | 'none';
 
@@ -28,6 +28,7 @@ export type ConversationAgentSessionInput = {
   transport: ConversationAgentTransport;
   model: string;
   sessionId: string | null;
+  legacySessionId?: string | null;
   reused: boolean;
   server?: string;
   directory?: string;
@@ -162,6 +163,7 @@ function sessionInputMatches(
     existing.transport === input.transport &&
     existing.model === input.model &&
     existing.sessionId === input.sessionId &&
+    existing.legacySessionId === input.legacySessionId &&
     existing.reused === input.reused &&
     existing.server === input.server &&
     existing.directory === input.directory &&
@@ -195,6 +197,15 @@ export async function recordConversationAgentSession(
     event,
   );
   return record;
+}
+
+export async function getConversationAgentSession(
+  conversationId: string,
+  agent: ConversationAgentKind,
+): Promise<ConversationAgentSessionRecord | null> {
+  return readJsonRecord<ConversationAgentSessionRecord>(
+    conversationAgentSessionPath(conversationId, agent),
+  );
 }
 
 function buildTurnRecord(

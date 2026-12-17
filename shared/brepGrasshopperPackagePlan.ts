@@ -122,7 +122,7 @@ function formatUuid(bytes: Uint8Array): string {
   ].join('-');
 }
 
-function encodeStableSegments(parts: string[]): Uint8Array {
+function encodeStableSegments(parts: string[]): Uint8Array<ArrayBuffer> {
   const encoder = new TextEncoder();
   const segments = [INSTANCE_GUID_NAMESPACE, ...parts].map((part) =>
     encoder.encode(part),

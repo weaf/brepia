@@ -5,10 +5,15 @@ import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import { createOpenRouter } from '@openrouter/ai-sdk-provider';
 import type {
   LanguageModelV3,
+  LanguageModelV4,
   LanguageModelV3FilePart,
   LanguageModelV3Message,
   LanguageModelV3Prompt,
   LanguageModelV3ToolResultPart,
+  LanguageModelV4FilePart,
+  LanguageModelV4Message,
+  LanguageModelV4Prompt,
+  LanguageModelV4ToolResultPart,
 } from '@ai-sdk/provider';
 import type { ProviderOptions } from '@ai-sdk/provider-utils';
 import { generateText, wrapLanguageModel, type LanguageModel } from 'ai';
@@ -33,7 +38,8 @@ const MAX_CACHE_ENTRIES = 128;
 export const VISION_NOT_CONFIGURED_MESSAGE =
   'Vision models are not configured. Open Settings → Vision and select a Fast vision model before using a text-only model or OpenCode/Codex with images.';
 
-type VisionTransportKind = 'normal' | 'streaming-opencode' | 'cli-agent';
+type VisionTransportKind =
+  'normal' | 'streaming-opencode' | 'cli-agent' | 'acp';
 export type VisionAnalysisKind = 'reference' | 'inspection';
 
 export type VisionAnalysisRequest = {
@@ -519,6 +525,170 @@ export async function rewritePromptForVisionFallback(
   );
 }
 
+function dataUrlFromV4ImageFile(
+  part: LanguageModelV4FilePart,
+): string | undefined {
+  if (!part.mediaType.startsWith('image/')) return undefined;
+
+  if (part.data.type === 'url') {
+    return part.data.url.protocol === 'data:'
+      ? part.data.url.toString()
+      : undefined;
+  }
+  if (part.data.type !== 'data') return undefined;
+
+  const { data } = part.data;
+  if (data instanceof Uint8Array) {
+    return `data:${part.mediaType};base64,${Buffer.from(data).toString('base64')}`;
+  }
+  return data.startsWith('data:')
+    ? data
+    : `data:${part.mediaType};base64,${data}`;
+}
+
+function latestUserRequestV4(prompt: LanguageModelV4Prompt): string {
+  for (let index = prompt.length - 1; index >= 0; index -= 1) {
+    const message = prompt[index];
+    if (message.role !== 'user') continue;
+    return message.content
+      .map((part) => (part.type === 'text' ? part.text : ''))
+      .filter(Boolean)
+      .join('\n')
+      .trim();
+  }
+  return '';
+}
+
+type UserMessageV4 = Extract<LanguageModelV4Message, { role: 'user' }>;
+type AssistantMessageV4 = Extract<
+  LanguageModelV4Message,
+  { role: 'assistant' }
+>;
+type ToolMessageV4 = Extract<LanguageModelV4Message, { role: 'tool' }>;
+
+async function rewriteMultimodalMessageV4<
+  T extends UserMessageV4 | AssistantMessageV4,
+>(
+  message: T,
+  analyzer: VisionAnalyzer,
+  userRequest: string,
+  signal?: AbortSignal,
+): Promise<T> {
+  const images = message.content.flatMap((part) => {
+    if (part.type !== 'file') return [];
+    const image = dataUrlFromV4ImageFile(part);
+    return image ? [image] : [];
+  });
+  if (images.length === 0) return message;
+
+  const analysis = await analyzer({
+    kind: 'reference',
+    images,
+    userRequest,
+    signal,
+  });
+  const replacement = analysis
+    ? `[Brepia vision fallback — visual reference]\n${analysis}`
+    : '[Brepia vision fallback unavailable — visual reference could not be analyzed]';
+
+  let inserted = false;
+  const content = message.content.flatMap((part) => {
+    if (part.type !== 'file' || !dataUrlFromV4ImageFile(part)) return [part];
+    if (inserted) return [];
+    inserted = true;
+    return [{ type: 'text' as const, text: replacement }];
+  });
+
+  return { ...message, content } as T;
+}
+
+async function rewriteToolResultV4(
+  part: LanguageModelV4ToolResultPart,
+  analyzer: VisionAnalyzer,
+  userRequest: string,
+  signal?: AbortSignal,
+): Promise<LanguageModelV4ToolResultPart> {
+  if (part.output.type !== 'content') return part;
+
+  const images = part.output.value.flatMap((item) => {
+    if (item.type !== 'file') return [];
+    const image = dataUrlFromV4ImageFile(item);
+    return image ? [image] : [];
+  });
+  if (images.length === 0) return part;
+
+  const analysis = await analyzer({
+    kind: 'inspection',
+    images,
+    userRequest,
+    signal,
+  });
+  const replacement = analysis
+    ? `[Brepia vision fallback — rendered inspection]\n${analysis}`
+    : '[Brepia vision fallback unavailable — rendered inspection could not be analyzed]';
+
+  const retained = part.output.value.filter(
+    (item) => item.type !== 'file' || !dataUrlFromV4ImageFile(item),
+  );
+
+  return {
+    ...part,
+    output: {
+      ...part.output,
+      value: [...retained, { type: 'text', text: replacement }],
+    },
+  };
+}
+
+async function rewriteToolMessageV4(
+  message: ToolMessageV4,
+  analyzer: VisionAnalyzer,
+  userRequest: string,
+  signal?: AbortSignal,
+): Promise<ToolMessageV4> {
+  return {
+    ...message,
+    content: await Promise.all(
+      message.content.map((part) =>
+        part.type === 'tool-result'
+          ? rewriteToolResultV4(part, analyzer, userRequest, signal)
+          : part,
+      ),
+    ),
+  };
+}
+
+export async function rewritePromptForVisionFallbackV4(
+  prompt: LanguageModelV4Prompt,
+  options: { analyzer: VisionAnalyzer; signal?: AbortSignal },
+): Promise<LanguageModelV4Prompt> {
+  const userRequest = latestUserRequestV4(prompt);
+
+  return Promise.all(
+    prompt.map((message) => {
+      switch (message.role) {
+        case 'user':
+        case 'assistant':
+          return rewriteMultimodalMessageV4(
+            message,
+            options.analyzer,
+            userRequest,
+            options.signal,
+          );
+        case 'tool':
+          return rewriteToolMessageV4(
+            message,
+            options.analyzer,
+            userRequest,
+            options.signal,
+          );
+        default:
+          return message;
+      }
+    }),
+  );
+}
+
 /**
  * Decide whether Brepia should preserve image parts for the selected model.
  * Explicit static/custom-provider capabilities are authoritative. Dynamic local
@@ -554,21 +724,33 @@ export function modelSupportsDirectVision(
  * model. Provider capabilities such as supportedUrls may be exposed through
  * prototype getters and are therefore lost by a plain object spread.
  */
+function isWrappableLanguageModel(
+  model: LanguageModel,
+): model is LanguageModelV3 | LanguageModelV4 {
+  if (typeof model !== 'object' || model === null) return false;
+  if (!('specificationVersion' in model)) return false;
+  return (
+    model.specificationVersion === 'v3' || model.specificationVersion === 'v4'
+  );
+}
+
 export function withVisionFallback(
   model: LanguageModel,
   userId: string,
 ): LanguageModel {
-  const v3 = model as LanguageModelV3;
-  if (v3.specificationVersion !== 'v3') return model;
+  if (!isWrappableLanguageModel(model)) return model;
   const analyzer = createConfiguredVisionAnalyzer(userId);
 
+  // AI SDK 7 upgrades wrapped V3 providers to the V4 middleware contract, so
+  // the transform boundary is intentionally V4 regardless of the underlying
+  // provider model version.
   return wrapLanguageModel({
-    model: v3,
+    model,
     middleware: {
-      specificationVersion: 'v3',
+      specificationVersion: 'v4',
       transformParams: async ({ params }) => ({
         ...params,
-        prompt: await rewritePromptForVisionFallback(params.prompt, {
+        prompt: await rewritePromptForVisionFallbackV4(params.prompt, {
           analyzer,
           signal: params.abortSignal,
         }),

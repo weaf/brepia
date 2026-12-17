@@ -6,16 +6,36 @@ type SelectedTransport =
   | { kind: 'streaming-opencode'; underlyingModelId: string };
 
 export type AiTurnTransportKind =
-  | 'direct'
-  | 'opencode'
-  | 'codex'
-  | 'cli-agent';
+  'direct' | 'opencode' | 'codex' | 'cli-agent' | 'acp';
 
 export type AiTurnProvenance = {
   actualModel: Model;
   transportKind: AiTurnTransportKind;
   openCodeExecutionMode?: 'cli' | 'streaming';
+  agentKind?: 'opencode' | 'codex';
+  sessionId?: string;
+  generationRunId?: string;
+  turnId?: string;
 };
+
+export type DurableAiTurnProvenance = AiTurnProvenance;
+
+export function createAcpTurnProvenance(input: {
+  agent: 'opencode' | 'codex';
+  actualModel: Model;
+  sessionId: string;
+  generationRunId: string;
+  turnId: string;
+}): AiTurnProvenance {
+  return {
+    actualModel: input.actualModel,
+    transportKind: 'acp',
+    agentKind: input.agent,
+    sessionId: input.sessionId,
+    generationRunId: input.generationRunId,
+    turnId: input.turnId,
+  };
+}
 
 function stripAgentPrefix(modelId: string, prefix: string): string {
   return modelId.startsWith(prefix) ? modelId.slice(prefix.length) : modelId;
@@ -34,7 +54,7 @@ export function resolveAiTurnProvenance({
   actualModelId: Model;
   transport: SelectedTransport;
   executionMode: 'cli' | 'streaming';
-}): AiTurnProvenance {
+}): DurableAiTurnProvenance {
   if (transport.kind === 'streaming-opencode') {
     return {
       actualModel: transport.underlyingModelId,

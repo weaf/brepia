@@ -210,10 +210,10 @@ export function LightingControls({
   };
 
   return (
-    <div className="absolute right-4 top-4 w-20 overflow-hidden rounded-lg border border-adam-neutral-800/40 bg-adam-background-2/95 shadow-lg backdrop-blur-sm transition-all lg:w-64">
+    <div className="absolute right-4 top-4 w-20 overflow-hidden rounded-lg border border-adam-neutral-800/40 bg-adam-background-2/95 shadow-lg backdrop-blur-xs transition-all lg:w-64">
       <div
         onClick={() => setIsOpen(!isOpen)}
-        className="from-adam-background-3/80 to-adam-background-3/40 flex cursor-pointer items-center justify-between border-b border-adam-neutral-800/20 bg-gradient-to-r px-2 py-2 xl:px-4 xl:py-3"
+        className="from-adam-background-3/80 to-adam-background-3/40 flex cursor-pointer items-center justify-between border-b border-adam-neutral-800/20 bg-linear-to-r px-2 py-2 xl:px-4 xl:py-3"
       >
         <div className="flex items-center gap-1 xl:gap-2">
           <div className="rounded-full bg-adam-blue/20 p-1.5">

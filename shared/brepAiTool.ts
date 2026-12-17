@@ -2,6 +2,7 @@ import { jsonSchema, zodSchema } from 'ai';
 import { z } from 'zod';
 import {
   BREP_PROJECT_MAX_ABS_SCALAR,
+  BREP_PROJECT_MAX_CUBIC_BEZIER_SEGMENTS,
   BREP_PROJECT_MAX_DESCRIPTION_CHARS,
   BREP_PROJECT_MAX_ID_CHARS,
   BREP_PROJECT_MAX_METADATA_PROPERTIES,
@@ -225,8 +226,27 @@ function createBrepExtrudeProfileSchema(scalarSchema: z.ZodTypeAny) {
           holes: holesSchema,
         })
         .strict(),
+      z
+        .object({
+          type: z.literal('closedCubicBezier'),
+          start: pointSchema,
+          segments: z
+            .array(
+              z
+                .object({
+                  control1: pointSchema,
+                  control2: pointSchema,
+                  end: pointSchema,
+                })
+                .strict(),
+            )
+            .min(1)
+            .max(BREP_PROJECT_MAX_CUBIC_BEZIER_SEGMENTS),
+        })
+        .strict(),
     ])
     .superRefine((profile, context) => {
+      if (profile.type === 'closedCubicBezier') return;
       const outerPoints =
         profile.type === 'closedPolyline' ? profile.points.length : 0;
       const holePoints = (profile.holes ?? []).reduce(
@@ -287,6 +307,20 @@ const brepSweepNodeSchema = z
         bendRadius: brepScalarSchema,
       })
       .strict(),
+  })
+  .strict();
+
+const brepRectToRoundTransitionNodeSchema = z
+  .object({
+    id: brepIdSchema,
+    type: z.literal('rectToRoundTransition'),
+    inletWidth: brepScalarSchema,
+    inletHeight: brepScalarSchema,
+    outletDiameter: brepScalarSchema,
+    wallThickness: brepScalarSchema,
+    length: brepScalarSchema,
+    outletOffsetX: brepScalarSchema,
+    outletOffsetY: brepScalarSchema,
   })
   .strict();
 
@@ -398,6 +432,7 @@ const brepNodeSchema = z.discriminatedUnion('type', [
   brepExtrudeNodeSchema,
   brepRevolveNodeSchema,
   brepSweepNodeSchema,
+  brepRectToRoundTransitionNodeSchema,
   brepTransformNodeSchema,
   brepMirrorNodeSchema,
   brepLinearPatternNodeSchema,
@@ -581,6 +616,19 @@ const brepProviderSweepNodeSchema = z
       .strict(),
   })
   .strict();
+const brepProviderRectToRoundTransitionNodeSchema = z
+  .object({
+    id: brepIdSchema,
+    type: z.literal('rectToRoundTransition'),
+    inletWidth: brepProviderScalarSchema,
+    inletHeight: brepProviderScalarSchema,
+    outletDiameter: brepProviderScalarSchema,
+    wallThickness: brepProviderScalarSchema,
+    length: brepProviderScalarSchema,
+    outletOffsetX: brepProviderScalarSchema,
+    outletOffsetY: brepProviderScalarSchema,
+  })
+  .strict();
 const brepProviderTransformNodeSchema = z
   .object({
     id: brepIdSchema,
@@ -657,6 +705,7 @@ const brepProviderNodeSchema = z.discriminatedUnion('type', [
   brepProviderExtrudeNodeSchema,
   brepProviderRevolveNodeSchema,
   brepProviderSweepNodeSchema,
+  brepProviderRectToRoundTransitionNodeSchema,
   brepProviderTransformNodeSchema,
   brepProviderMirrorNodeSchema,
   brepProviderLinearPatternNodeSchema,

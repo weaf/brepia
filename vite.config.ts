@@ -205,7 +205,7 @@ export default defineConfig({
         '/**': {
           headers: {
             'Content-Security-Policy':
-              "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; worker-src 'self' blob:; manifest-src 'self'",
+              "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; worker-src 'self' blob:; manifest-src 'self'",
             'Permissions-Policy':
               'camera=(), geolocation=(), microphone=(), payment=(), usb=()',
             'Referrer-Policy': 'strict-origin-when-cross-origin',
@@ -287,7 +287,7 @@ export default defineConfig({
     port: vitePort,
     open: false,
     host: true,
-    allowedHosts: ['alpine.0r4cl3.se', 'db.noty.se'],
+    allowedHosts: ['db.noty.se'],
   },
   optimizeDeps: {
     exclude: ['@zip.js/zip.js', 'three', 'three-stdlib', '@sentry/vite-plugin'],

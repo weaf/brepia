@@ -96,7 +96,7 @@ function formatUuid(bytes: Uint8Array): string {
   ].join('-');
 }
 
-function encodeStableSegments(parts: string[]): Uint8Array {
+function encodeStableSegments(parts: string[]): Uint8Array<ArrayBuffer> {
   const encoder = new TextEncoder();
   const segments = [SCRIPT_PLAN_NAMESPACE, ...parts].map((part) =>
     encoder.encode(part),
@@ -546,7 +546,7 @@ function buildGraphSource(
         lines.push(
           `${variable}Profile = rg.Circle(${variable}Plane, ${variable}ProfileRadius).ToNurbsCurve()`,
         );
-      } else {
+      } else if (node.profile.type === 'closedPolyline') {
         const pointExpressions = node.profile.points.map(
           (point) =>
             `${variable}Plane.PointAt(float(${scalarExpression(point.u, variables)}), float(${scalarExpression(point.v, variables)}))`,
@@ -559,6 +559,35 @@ function buildGraphSource(
         );
         lines.push(
           `${variable}Profile = rg.PolylineCurve(${variable}ProfilePoints)`,
+        );
+      } else {
+        const pointExpression = (point: { u: BrepScalar; v: BrepScalar }) =>
+          `${variable}Plane.PointAt(float(${scalarExpression(point.u, variables)}), float(${scalarExpression(point.v, variables)}))`;
+        lines.push(
+          `${variable}ProfileStart = ${pointExpression(node.profile.start)}`,
+        );
+        lines.push(`${variable}ProfileCurves = []`);
+        let currentExpression = `${variable}ProfileStart`;
+        node.profile.segments.forEach((segment, segmentIndex) => {
+          const endVariable = `${variable}ProfileSegment${segmentIndex}End`;
+          lines.push(
+            `${endVariable} = ${pointExpression(segment.end)}`,
+            `${variable}ProfileSegment${segmentIndex} = rg.NurbsCurve.Create(False, 3, [${currentExpression}, ${pointExpression(segment.control1)}, ${pointExpression(segment.control2)}, ${endVariable}])`,
+            `if ${variable}ProfileSegment${segmentIndex} is None or not ${variable}ProfileSegment${segmentIndex}.IsValid:`,
+            `    raise RuntimeError(${pythonString(`Rhino could not construct cubic Bezier segment ${segmentIndex + 1} for Brepia extrude node ${node.id}.`)})`,
+            `${variable}ProfileCurves.append(${variable}ProfileSegment${segmentIndex})`,
+          );
+          currentExpression = endVariable;
+        });
+        lines.push(
+          `${variable}ProfileClosure = rg.LineCurve(${currentExpression}, ${variable}ProfileStart)`,
+          `if ${variable}ProfileClosure is None or not ${variable}ProfileClosure.IsValid:`,
+          `    raise RuntimeError(${pythonString(`Rhino could not construct the straight closure for Brepia extrude node ${node.id}.`)})`,
+          `${variable}ProfileCurves.append(${variable}ProfileClosure)`,
+          `${variable}ProfileJoined = rg.Curve.JoinCurves(${variable}ProfileCurves, brepiaTolerance)`,
+          `if ${variable}ProfileJoined is None or len(${variable}ProfileJoined) != 1:`,
+          `    raise RuntimeError(${pythonString(`Rhino could not join the cubic Bezier profile for Brepia extrude node ${node.id} into exactly one curve.`)})`,
+          `${variable}Profile = ${variable}ProfileJoined[0]`,
         );
       }
 
@@ -716,6 +745,210 @@ function buildGraphSource(
       );
       lines.push(
         `    raise RuntimeError(${pythonString(`Rhino sweep for Brepia node ${node.id} did not produce one closed solid Brep.`)})`,
+      );
+    } else if (node.type === 'rectToRoundTransition') {
+      const fields = [
+        ['InletWidth', node.inletWidth],
+        ['InletHeight', node.inletHeight],
+        ['OutletDiameter', node.outletDiameter],
+        ['WallThickness', node.wallThickness],
+        ['Length', node.length],
+        ['OutletOffsetX', node.outletOffsetX],
+        ['OutletOffsetY', node.outletOffsetY],
+      ] as const;
+      const names = Object.fromEntries(
+        fields.map(([name]) => [name, `${variable}${name}`]),
+      ) as Record<(typeof fields)[number][0], string>;
+      for (const [name, value] of fields) {
+        lines.push(
+          `${names[name]} = float(${scalarExpression(value, variables)})`,
+        );
+      }
+      lines.push(
+        `if ${names.InletWidth} <= 0.0 or ${names.InletHeight} <= 0.0 or ${names.OutletDiameter} <= 0.0 or ${names.WallThickness} <= 0.0 or ${names.Length} <= 0.0:`,
+      );
+      lines.push(
+        `    raise ValueError(${pythonString(`Brepia rectToRoundTransition node ${node.id} dimensions, wall and length must be greater than zero.`)})`,
+      );
+      lines.push(
+        `if 2.0 * ${names.WallThickness} >= min(${names.InletWidth}, ${names.InletHeight}, ${names.OutletDiameter}):`,
+      );
+      lines.push(
+        `    raise ValueError(${pythonString(`Brepia rectToRoundTransition node ${node.id} wall thickness must be less than half of every endpoint dimension.`)})`,
+      );
+      const suffix = `${variable}Transition`;
+      lines.push(`${suffix}Candidates = []`);
+      lines.push(`def ${suffix}AddRay(angle, priority):`);
+      lines.push(
+        `    ${suffix}Candidates.append((angle % (2.0 * math.pi), priority))`,
+      );
+      lines.push(`def ${suffix}AddCorners(width, height):`);
+      lines.push('    for xSign in (-1.0, 1.0):');
+      lines.push('        for ySign in (-1.0, 1.0):');
+      lines.push(
+        `            ${suffix}AddRay(math.atan2(ySign * height, xSign * width), 0)`,
+      );
+      lines.push(
+        `${suffix}CornerStart = math.atan2(${names.InletHeight}, ${names.InletWidth})`,
+      );
+      lines.push(`for ${suffix}Index in range(32):`);
+      lines.push(
+        `    ${suffix}AddRay(${suffix}CornerStart + 2.0 * math.pi * ${suffix}Index / 32.0, 1)`,
+      );
+      lines.push(
+        `for ${suffix}Cardinal in (0.0, math.pi / 2.0, math.pi, 3.0 * math.pi / 2.0):`,
+      );
+      lines.push(`    ${suffix}AddRay(${suffix}Cardinal, 2)`);
+      lines.push(
+        `${suffix}AddCorners(${names.InletWidth}, ${names.InletHeight})`,
+      );
+      lines.push(
+        `${suffix}AddCorners(${names.InletWidth} - 2.0 * ${names.WallThickness}, ${names.InletHeight} - 2.0 * ${names.WallThickness})`,
+      );
+      lines.push(`${suffix}Candidates.sort()`);
+      lines.push(`${suffix}Rays = []`);
+      lines.push(`for ${suffix}Candidate in ${suffix}Candidates:`);
+      lines.push(
+        `    if ${suffix}Rays and ${suffix}Candidate[0] - ${suffix}Rays[-1][0] <= 1e-12:`,
+      );
+      lines.push(
+        `        if ${suffix}Candidate[1] < ${suffix}Rays[-1][1]: ${suffix}Rays[-1] = ${suffix}Candidate`,
+      );
+      lines.push('        continue');
+      lines.push(`    ${suffix}Rays.append(${suffix}Candidate)`);
+      lines.push(
+        `if len(${suffix}Rays) > 1 and 2.0 * math.pi - ${suffix}Rays[-1][0] + ${suffix}Rays[0][0] <= 1e-12:`,
+      );
+      lines.push(
+        `    if ${suffix}Rays[-1][1] < ${suffix}Rays[0][1]: ${suffix}Rays[0] = ${suffix}Rays[-1]`,
+      );
+      lines.push(`    ${suffix}Rays.pop()`);
+      lines.push(`${suffix}Rays.sort()`);
+      lines.push(`${suffix}Angles = [item[0] for item in ${suffix}Rays]`);
+      lines.push(`if len(${suffix}Angles) > 44:`);
+      lines.push(
+        `    raise ValueError(${pythonString(`Brepia rectToRoundTransition node ${node.id} ray partition exceeds 44 directions.`)})`,
+      );
+      lines.push(`def ${suffix}RectangleCurve(width, height, z):`);
+      lines.push('    points = []');
+      lines.push(`    for angle in ${suffix}Angles:`);
+      lines.push('        cosine = math.cos(angle)');
+      lines.push('        sine = math.sin(angle)');
+      lines.push(
+        '        xHit = float("inf") if abs(cosine) == 0.0 else width / 2.0 / abs(cosine)',
+      );
+      lines.push(
+        '        yHit = float("inf") if abs(sine) == 0.0 else height / 2.0 / abs(sine)',
+      );
+      lines.push('        radius = min(xHit, yHit)');
+      lines.push(
+        '        points.append(rg.Point3d(radius * cosine, radius * sine, z))',
+      );
+      lines.push('    curve = rg.PolyCurve()');
+      lines.push(`    for index in range(len(${suffix}Angles)):`);
+      lines.push(
+        `        if not curve.Append(rg.LineCurve(points[index], points[(index + 1) % len(points)])):`,
+      );
+      lines.push(
+        '            raise RuntimeError("Rhino could not append a transition rectangle edge.")',
+      );
+      lines.push('    if not curve.IsValid or not curve.IsClosed:');
+      lines.push(
+        '        raise RuntimeError("Rhino transition rectangle wire is invalid.")',
+      );
+      lines.push('    return curve');
+      lines.push(`def ${suffix}CircleCurve(radius, centerX, centerY, z):`);
+      lines.push('    curve = rg.PolyCurve()');
+      lines.push(`    for index in range(len(${suffix}Angles)):`);
+      lines.push(`        start = ${suffix}Angles[index]`);
+      lines.push(
+        `        end = ${suffix}Angles[index + 1] if index + 1 < len(${suffix}Angles) else 2.0 * math.pi`,
+      );
+      lines.push('        middle = (start + end) / 2.0');
+      lines.push(
+        '        startPoint = rg.Point3d(centerX + radius * math.cos(start), centerY + radius * math.sin(start), z)',
+      );
+      lines.push(
+        '        middlePoint = rg.Point3d(centerX + radius * math.cos(middle), centerY + radius * math.sin(middle), z)',
+      );
+      lines.push(
+        '        endPoint = rg.Point3d(centerX + radius * math.cos(end), centerY + radius * math.sin(end), z)',
+      );
+      lines.push('        arc = rg.Arc(startPoint, middlePoint, endPoint)');
+      lines.push(
+        '        if not arc.IsValid or not curve.Append(arc.ToNurbsCurve()):',
+      );
+      lines.push(
+        '            raise RuntimeError("Rhino could not append a transition circular arc.")',
+      );
+      lines.push('    if not curve.IsValid or not curve.IsClosed:');
+      lines.push(
+        '        raise RuntimeError("Rhino transition circle wire is invalid.")',
+      );
+      lines.push('    return curve');
+      lines.push(
+        `${suffix}OuterInlet = ${suffix}RectangleCurve(${names.InletWidth}, ${names.InletHeight}, 0.0)`,
+      );
+      lines.push(
+        `${suffix}InnerInlet = ${suffix}RectangleCurve(${names.InletWidth} - 2.0 * ${names.WallThickness}, ${names.InletHeight} - 2.0 * ${names.WallThickness}, 0.0)`,
+      );
+      lines.push(
+        `${suffix}OuterOutlet = ${suffix}CircleCurve(${names.OutletDiameter} / 2.0, ${names.OutletOffsetX}, ${names.OutletOffsetY}, ${names.Length})`,
+      );
+      lines.push(
+        `${suffix}InnerOutlet = ${suffix}CircleCurve(${names.OutletDiameter} / 2.0 - ${names.WallThickness}, ${names.OutletOffsetX}, ${names.OutletOffsetY}, ${names.Length})`,
+      );
+      lines.push(
+        `${suffix}OuterParts = rg.Brep.CreateFromLoft([${suffix}OuterInlet, ${suffix}OuterOutlet], rg.Point3d.Unset, rg.Point3d.Unset, rg.LoftType.Normal, False)`,
+      );
+      lines.push(
+        `${suffix}InnerParts = rg.Brep.CreateFromLoft([${suffix}InnerInlet, ${suffix}InnerOutlet], rg.Point3d.Unset, rg.Point3d.Unset, rg.LoftType.Normal, False)`,
+      );
+      for (const boundary of ['Outer', 'Inner'] as const) {
+        lines.push(
+          `if ${suffix}${boundary}Parts is None or len(${suffix}${boundary}Parts) != 1 or not ${suffix}${boundary}Parts[0].IsValid:`,
+        );
+        lines.push(
+          `    raise RuntimeError(${pythonString(`Rhino rectToRoundTransition ${boundary.toLowerCase()} loft for Brepia node ${node.id} is invalid.`)})`,
+        );
+      }
+      lines.push(
+        `${suffix}InnerShell = ${suffix}InnerParts[0].DuplicateBrep()`,
+      );
+      lines.push(`${suffix}InnerShell.Flip()`);
+      lines.push(
+        `${suffix}InletCaps = rg.Brep.CreatePlanarBreps([${suffix}OuterInlet, ${suffix}InnerInlet], brepiaTolerance)`,
+      );
+      lines.push(
+        `if ${suffix}InletCaps is None or len(${suffix}InletCaps) != 1 or not ${suffix}InletCaps[0].IsValid:`,
+      );
+      lines.push(
+        `    raise RuntimeError(${pythonString(`Rhino rectToRoundTransition inlet cap for Brepia node ${node.id} is invalid.`)})`,
+      );
+      lines.push(
+        `${suffix}OutletCaps = rg.Brep.CreatePlanarBreps([${suffix}OuterOutlet, ${suffix}InnerOutlet], brepiaTolerance)`,
+      );
+      lines.push(
+        `if ${suffix}OutletCaps is None or len(${suffix}OutletCaps) != 1 or not ${suffix}OutletCaps[0].IsValid:`,
+      );
+      lines.push(
+        `    raise RuntimeError(${pythonString(`Rhino rectToRoundTransition outlet cap for Brepia node ${node.id} is invalid.`)})`,
+      );
+      lines.push(`${suffix}InletCap = ${suffix}InletCaps[0].DuplicateBrep()`);
+      lines.push(`${suffix}InletCap.Flip()`);
+      lines.push(
+        `${suffix}ResultParts = rg.Brep.JoinBreps([${suffix}OuterParts[0], ${suffix}InnerShell, ${suffix}InletCap, ${suffix}OutletCaps[0]], brepiaTolerance)`,
+      );
+      lines.push(
+        `if ${suffix}ResultParts is None or len(${suffix}ResultParts) != 1:`,
+      );
+      lines.push(
+        `    raise RuntimeError(${pythonString(`Rhino rectToRoundTransition joined shell for Brepia node ${node.id} did not produce exactly one Brep.`)})`,
+      );
+      lines.push(`${variable} = ${suffix}ResultParts[0]`);
+      lines.push(`if not ${variable}.IsValid or not ${variable}.IsSolid:`);
+      lines.push(
+        `    raise RuntimeError(${pythonString(`Rhino rectToRoundTransition for Brepia node ${node.id} did not produce one valid closed solid Brep.`)})`,
       );
     } else if (node.type === 'transform') {
       const input = emitNode(node.input);

@@ -12,7 +12,7 @@ const ScrollArea = React.forwardRef<
     className={cn('relative overflow-hidden', className)}
     {...props}
   >
-    <ScrollAreaPrimitive.Viewport className="h-full w-full min-w-0 rounded-[inherit] [&>div]:!block [&>div]:w-full [&>div]:max-w-full">
+    <ScrollAreaPrimitive.Viewport className="h-full w-full min-w-0 rounded-[inherit] [&>div]:block! [&>div]:w-full [&>div]:max-w-full">
       {children}
     </ScrollAreaPrimitive.Viewport>
     <ScrollBar />
@@ -35,7 +35,7 @@ const ScrollBar = React.forwardRef<
       orientation === 'vertical' &&
         'mr-1 h-full w-3 border-l border-l-transparent p-[1.5px]',
       orientation === 'horizontal' &&
-        'h-2.5 flex-col border-t border-t-transparent p-[1px]',
+        'h-2.5 flex-col border-t border-t-transparent p-px',
       className,
     )}
     {...props}

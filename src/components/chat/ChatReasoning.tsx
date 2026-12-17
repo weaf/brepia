@@ -117,7 +117,7 @@ function ChatReasoningBody({
   return (
     <CollapsibleContent
       className={cn(
-        'mt-4 min-w-0 max-w-full overflow-hidden text-sm text-adam-text-secondary outline-none',
+        'mt-4 min-w-0 max-w-full overflow-hidden text-sm text-adam-text-secondary outline-hidden',
         'data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-top-2',
         'data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-top-2',
         'data-[state=open]:animate-in data-[state=closed]:animate-out',
@@ -130,7 +130,7 @@ function ChatReasoningBody({
           alone wouldn't work because the Viewport carries `h-full`. */}
       <ScrollArea
         ref={scrollRootRef}
-        className="min-w-0 max-w-full overflow-hidden pr-3 [&_[data-radix-scroll-area-viewport]]:max-h-72 [&_[data-radix-scroll-area-viewport]]:overflow-x-hidden"
+        className="min-w-0 max-w-full overflow-hidden pr-3 **:data-radix-scroll-area-viewport:max-h-72 **:data-radix-scroll-area-viewport:overflow-x-hidden"
       >
         <div className="chat-markdown min-w-0 max-w-full overflow-hidden">
           <Streamdown parseIncompleteMarkdown plugins={streamdownPlugins}>

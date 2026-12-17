@@ -75,6 +75,15 @@ function jsonResponse(body: unknown, status: number): Response {
 }
 
 function localError(message: string, status = 400): Response {
+  // Keep actionable validation errors, but never expose upstream exceptions,
+  // internal paths or runtime stack information in 5xx API responses.
+  if (status >= 500) {
+    const publicMessage =
+      status === 503
+        ? 'Native Creative runtime is unavailable. Check llama-swap and the selected models.'
+        : 'Native Creative processing failed. Please try again.';
+    return jsonResponse({ error: { message: publicMessage } }, status);
+  }
   return jsonResponse({ error: { message } }, status);
 }
 
@@ -669,10 +678,8 @@ export async function handleNativeCreativeMeshRequest(
     preferences = await loadUserAiPreferences(userData.user.id);
     modelRouting = preferences.modelRouting;
   } catch (error) {
-    return localError(
-      `Invalid Creative runtime settings: ${errorMessage(error)}`,
-      500,
-    );
+    console.error('Failed to load Creative runtime settings:', error);
+    return localError('Invalid Creative runtime settings', 500);
   }
 
   const conversationId = body.conversationId;
@@ -694,8 +701,12 @@ export async function handleNativeCreativeMeshRequest(
       modelRouting,
       conversation.settings,
     );
-  } catch (error) {
-    return localError(errorMessage(error), 422);
+  } catch {
+    // Internal exceptions can include stack traces, paths or provider metadata.
+    return localError(
+      'Invalid Creative conversation profile. Review the selected Creative profile.',
+      422,
+    );
   }
   if (profileResolution.source === 'pinned-none') {
     return localError(
@@ -709,10 +720,8 @@ export async function handleNativeCreativeMeshRequest(
   try {
     runtime = resolveNativeCreativeRuntime(preferences, activeProfile);
   } catch (error) {
-    return localError(
-      `Invalid Creative runtime settings: ${errorMessage(error)}`,
-      500,
-    );
+    console.error('Failed to load Creative runtime settings:', error);
+    return localError('Invalid Creative runtime settings', 500);
   }
 
   const text = body.text?.trim() || undefined;
@@ -724,7 +733,8 @@ export async function handleNativeCreativeMeshRequest(
       conversation.current_message_leaf_id,
     );
   } catch (error) {
-    return localError(errorMessage(error), 500);
+    console.error('Failed to resolve Creative conversation images:', error);
+    return localError('Failed to resolve Creative reference images', 500);
   }
 
   const requestedImageIds = Array.isArray(body.images) ? body.images : [];
@@ -777,8 +787,11 @@ export async function handleNativeCreativeMeshRequest(
         );
       }
     }
-  } catch (error) {
-    return localError(errorMessage(error), 422);
+  } catch {
+    return localError(
+      'Invalid Creative model settings. Configure a mesh model and an image model for text-to-3D.',
+      422,
+    );
   }
 
   const requiredRuntimeModels = [nativeMeshModel];
@@ -786,7 +799,8 @@ export async function handleNativeCreativeMeshRequest(
   try {
     await ensureLlamaSwapModels(requiredRuntimeModels, runtime.healthTimeoutMs);
   } catch (error) {
-    return localError(errorMessage(error), 503);
+    console.error('Failed to contact the Creative model runtime:', error);
+    return localError('Native Creative runtime unavailable', 503);
   }
 
   nativeCreativeLog('job-create', 'creating native Creative mesh job', {
@@ -880,7 +894,7 @@ export async function handleNativeCreativeMeshRequest(
       stage,
       error,
     );
-    return localError(errorMessage(error), 500);
+    return localError('Native Creative mesh generation failed', 500);
   }
 
   return jsonResponse({ id: meshData.id, fileType: 'glb' }, 200);

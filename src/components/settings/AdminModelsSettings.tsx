@@ -376,7 +376,7 @@ export function AdminModelsSettings() {
                   Delete
                 </Button>
               </AlertDialogTrigger>
-              <AlertDialogContent className="border-[2px] border-adam-neutral-700 bg-adam-background-1">
+              <AlertDialogContent className="border-2 border-adam-neutral-700 bg-adam-background-1">
                 <AlertDialogHeader>
                   <AlertDialogTitle className="text-adam-neutral-100">
                     Delete selected entries?
@@ -741,7 +741,7 @@ function WorkspaceCard({
                   Delete
                 </Button>
               </AlertDialogTrigger>
-              <AlertDialogContent className="border-[2px] border-adam-neutral-700 bg-adam-background-1">
+              <AlertDialogContent className="border-2 border-adam-neutral-700 bg-adam-background-1">
                 <AlertDialogHeader>
                   <AlertDialogTitle className="text-adam-neutral-100">
                     {workspace.orphaned

@@ -155,7 +155,7 @@ export function VisualCard({
         params={{ id: conversation.id }}
         onClick={handleSelectionClick}
       >
-        <div className="relative aspect-square w-full overflow-hidden bg-gradient-to-br from-adam-background-1 to-adam-background-2">
+        <div className="relative aspect-square w-full overflow-hidden bg-linear-to-br from-adam-background-1 to-adam-background-2">
           {thumbnailUrl ? (
             <img
               src={thumbnailUrl}
@@ -168,7 +168,7 @@ export function VisualCard({
               <Box className="text-adam-neutral-600 h-16 w-16 opacity-30" />
             </div>
           )}
-          <div className="absolute inset-0 bg-gradient-to-t from-adam-background-2/90 via-transparent to-transparent opacity-0 transition-opacity duration-200 group-hover:opacity-100" />
+          <div className="absolute inset-0 bg-linear-to-t from-adam-background-2/90 via-transparent to-transparent opacity-0 transition-opacity duration-200 group-hover:opacity-100" />
         </div>
 
         <div className="p-4">
@@ -199,7 +199,7 @@ export function VisualCard({
 
       {selectionMode && (
         <div
-          className="absolute left-3 top-3 z-20 flex h-8 w-8 items-center justify-center rounded-full bg-adam-background-1/85 backdrop-blur-sm"
+          className="absolute left-3 top-3 z-20 flex h-8 w-8 items-center justify-center rounded-full bg-adam-background-1/85 backdrop-blur-xs"
           onClick={(event) => {
             event.preventDefault();
             event.stopPropagation();
@@ -221,7 +221,7 @@ export function VisualCard({
               <DropdownMenuTrigger asChild>
                 <Button
                   variant="ghost"
-                  className="h-8 w-8 rounded-full bg-adam-background-1/80 p-0 backdrop-blur-sm transition-colors duration-200 hover:bg-adam-neutral-950"
+                  className="h-8 w-8 rounded-full bg-adam-background-1/80 p-0 backdrop-blur-xs transition-colors duration-200 hover:bg-adam-neutral-950"
                   onClick={(e) => e.stopPropagation()}
                 >
                   <MoreVertical className="h-4 w-4 text-adam-neutral-50" />
@@ -272,7 +272,7 @@ export function VisualCard({
                 </AlertDialogTrigger>
               </DropdownMenuContent>
             </DropdownMenu>
-            <AlertDialogContent className="border-[2px] border-adam-neutral-700 bg-adam-background-1">
+            <AlertDialogContent className="border-2 border-adam-neutral-700 bg-adam-background-1">
               <AlertDialogHeader>
                 <AlertDialogTitle className="text-adam-neutral-100">
                   Delete Creation

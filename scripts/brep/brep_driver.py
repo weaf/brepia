@@ -5,9 +5,9 @@ import sys
 from pathlib import Path
 
 import rhino3dm
-from build123d import Axis, Box, Circle, Compound, Cylinder, Face, JernArc, Line, Location, Plane, Polygon, Rectangle, Wire, export_step, extrude, revolve, sweep
+from build123d import Axis, Bezier, Box, Circle, Compound, Cylinder, Edge, Face, JernArc, Line, Location, Plane, Polygon, Rectangle, Wire, export_step, extrude, loft, revolve, sweep
 
-PROVIDER = {"id": "build123d-occt", "providerVersion": "0.3.0", "kernelVersion": "build123d-0.11.1/OCCT-7.9.3.1"}
+PROVIDER = {"id": "build123d-occt", "providerVersion": "0.3.0", "kernelVersion": "build123d-0.13.0/OCCT-8.0.1.0"}
 THREEDM_VERSION = 8
 THREEDM_EXACT_STEP_NAME = "brepia-primary.step"
 THREEDM_EXACT_STEP_NAMES = {
@@ -193,6 +193,44 @@ def profile_sketch(profile, parameters, label):
             for point in profile["points"]
         ]
         return Polygon(*points)
+    if profile_kind == "closedCubicBezier":
+        start = (
+            scalar(profile["start"]["u"], parameters),
+            scalar(profile["start"]["v"], parameters),
+        )
+        current = start
+        edges = []
+        for index, segment in enumerate(profile["segments"]):
+            control1 = (
+                scalar(segment["control1"]["u"], parameters),
+                scalar(segment["control1"]["v"], parameters),
+            )
+            control2 = (
+                scalar(segment["control2"]["u"], parameters),
+                scalar(segment["control2"]["v"], parameters),
+            )
+            end = (
+                scalar(segment["end"]["u"], parameters),
+                scalar(segment["end"]["v"], parameters),
+            )
+            edges.append(Bezier(current, control1, control2, end))
+            current = end
+        if current == start:
+            raise ValueError(
+                f"invalid_geometry: {label} closedCubicBezier final end must differ from start so the canonical straight closure has non-zero length"
+            )
+        edges.append(Line(current, start))
+        wire = Wire(edges)
+        if not wire.is_valid or not wire.is_closed:
+            raise ValueError(
+                f"invalid_geometry: {label} closedCubicBezier did not produce one valid closed wire"
+            )
+        face = Face(wire)
+        if not face.is_valid:
+            raise ValueError(
+                f"invalid_geometry: {label} closedCubicBezier did not produce one valid planar face"
+            )
+        return face
     raise ValueError(f"unsupported_operation: {label} profile {profile_kind}")
 
 
@@ -346,6 +384,209 @@ def sweep_shape(node, parameters):
     section = section_plane * Circle(profile_radius)
     part = sweep(section, path=rail)
     return require_single_positive_volume_solid(part, "sweep", node_id)
+
+
+def transition_rays(inlet_width, inlet_height, wall_thickness):
+    candidates = []
+
+    def add(angle, priority):
+        normalized = angle % (2.0 * math.pi)
+        candidates.append((normalized, priority))
+
+    def add_corners(width, height):
+        for x_sign in (-1.0, 1.0):
+            for y_sign in (-1.0, 1.0):
+                add(math.atan2(y_sign * height, x_sign * width), 0)
+
+    corner_start = math.atan2(inlet_height, inlet_width)
+    for index in range(32):
+        add(corner_start + 2.0 * math.pi * index / 32.0, 1)
+    for angle in (0.0, math.pi / 2.0, math.pi, 3.0 * math.pi / 2.0):
+        add(angle, 2)
+    add_corners(inlet_width, inlet_height)
+    add_corners(
+        inlet_width - 2.0 * wall_thickness,
+        inlet_height - 2.0 * wall_thickness,
+    )
+
+    candidates.sort()
+    unique = []
+    for candidate in candidates:
+        if unique and candidate[0] - unique[-1][0] <= 1e-12:
+            if candidate[1] < unique[-1][1]:
+                unique[-1] = candidate
+        else:
+            unique.append(candidate)
+    if (
+        len(unique) > 1
+        and min(
+            unique[0][0] - unique[-1][0] + 2.0 * math.pi,
+            unique[-1][0] - unique[0][0] + 2.0 * math.pi,
+        )
+        <= 1e-12
+    ):
+        if unique[-1][1] < unique[0][1]:
+            unique[0] = unique[-1]
+        unique.pop()
+    unique.sort()
+    if len(unique) > 44:
+        raise ValueError(
+            "invalid_geometry: rectToRoundTransition ray partition exceeds 44 directions"
+        )
+    return [candidate[0] for candidate in unique]
+
+
+def rectangle_ray_radius(width, height, cosine, sine):
+    x_hit = (
+        math.inf
+        if abs(cosine) == 0.0
+        else width / 2.0 / abs(cosine)
+    )
+    y_hit = (
+        math.inf
+        if abs(sine) == 0.0
+        else height / 2.0 / abs(sine)
+    )
+    return min(x_hit, y_hit)
+
+
+def transition_rectangle_wire(width, height, angles, z):
+    points = []
+    for angle in angles:
+        cosine = math.cos(angle)
+        sine = math.sin(angle)
+        radius = rectangle_ray_radius(width, height, cosine, sine)
+        points.append((radius * cosine, radius * sine, z))
+    edges = [
+        Edge.make_line(points[index], points[(index + 1) % len(points)])
+        for index in range(len(points))
+    ]
+    wire = Wire(edges)
+    if not wire.is_valid or not wire.is_closed:
+        raise ValueError(
+            "invalid_geometry: rectToRoundTransition rectangle endpoint wire is invalid"
+        )
+    return wire
+
+
+def transition_circle_wire(radius, angles, center_x, center_y, z):
+    plane = Plane(origin=(center_x, center_y, z), x_dir=(1.0, 0.0, 0.0), z_dir=(0.0, 0.0, 1.0))
+    edges = []
+    for index, start in enumerate(angles):
+        end = angles[index + 1] if index + 1 < len(angles) else 2.0 * math.pi
+        edges.append(
+            Edge.make_circle(
+                radius,
+                plane,
+                start_angle=math.degrees(start),
+                end_angle=math.degrees(end),
+            )
+        )
+    wire = Wire(edges)
+    if not wire.is_valid or not wire.is_closed:
+        raise ValueError(
+            "invalid_geometry: rectToRoundTransition circle endpoint wire is invalid"
+        )
+    return wire
+
+
+def transition_section_face(wire, node_id, boundary):
+    face = Face(wire)
+    if not face.is_valid:
+        raise ValueError(
+            f"invalid_geometry: BRep rectToRoundTransition {node_id} {boundary} endpoint face is invalid"
+        )
+    return face
+
+
+def rect_to_round_transition_lofts(node, parameters):
+    node_id = node["id"]
+    inlet_width = positive_scalar(
+        node["inletWidth"], parameters, f"BRep rectToRoundTransition {node_id} inletWidth"
+    )
+    inlet_height = positive_scalar(
+        node["inletHeight"], parameters, f"BRep rectToRoundTransition {node_id} inletHeight"
+    )
+    outlet_diameter = positive_scalar(
+        node["outletDiameter"], parameters, f"BRep rectToRoundTransition {node_id} outletDiameter"
+    )
+    wall_thickness = positive_scalar(
+        node["wallThickness"], parameters, f"BRep rectToRoundTransition {node_id} wallThickness"
+    )
+    length = positive_scalar(
+        node["length"], parameters, f"BRep rectToRoundTransition {node_id} length"
+    )
+    outlet_offset_x = scalar(node["outletOffsetX"], parameters)
+    outlet_offset_y = scalar(node["outletOffsetY"], parameters)
+    if 2.0 * wall_thickness >= min(inlet_width, inlet_height, outlet_diameter):
+        raise ValueError(
+            f"invalid_parameter_value: BRep rectToRoundTransition {node_id} wallThickness must be less than half of every endpoint dimension"
+        )
+
+    inner_width = inlet_width - 2.0 * wall_thickness
+    inner_height = inlet_height - 2.0 * wall_thickness
+    outer_radius = outlet_diameter / 2.0
+    inner_radius = outer_radius - wall_thickness
+    angles = transition_rays(inlet_width, inlet_height, wall_thickness)
+    if len(angles) != 42 and (
+        inlet_width == 400.0
+        and inlet_height == 300.0
+        and wall_thickness == 1.2
+    ):
+        raise ValueError(
+            "invalid_geometry: rectToRoundTransition target ray partition must contain 42 directions"
+        )
+
+    outer_sections = [
+        transition_section_face(
+            transition_rectangle_wire(inlet_width, inlet_height, angles, 0.0),
+            node_id,
+            "outer inlet",
+        ),
+        transition_section_face(
+            transition_circle_wire(
+                outer_radius, angles, outlet_offset_x, outlet_offset_y, length
+            ),
+            node_id,
+            "outer outlet",
+        ),
+    ]
+    inner_sections = [
+        transition_section_face(
+            transition_rectangle_wire(inner_width, inner_height, angles, 0.0),
+            node_id,
+            "inner inlet",
+        ),
+        transition_section_face(
+            transition_circle_wire(
+                inner_radius, angles, outlet_offset_x, outlet_offset_y, length
+            ),
+            node_id,
+            "inner outlet",
+        ),
+    ]
+    outer_loft = loft(outer_sections, ruled=False)
+    inner_loft = loft(inner_sections, ruled=False)
+    for boundary, value in (("outer", outer_loft), ("inner", inner_loft)):
+        if not value.is_valid or len(result_solids(value)) != 1:
+            raise ValueError(
+                f"invalid_geometry: BRep rectToRoundTransition {node_id} {boundary} loft must be one valid solid"
+            )
+    return outer_loft, inner_loft
+
+
+def rect_to_round_transition_shape(node, parameters):
+    outer_loft, inner_loft = rect_to_round_transition_lofts(node, parameters)
+    result = outer_loft - inner_loft
+    node_id = node["id"]
+    solid = require_single_positive_volume_solid(
+        result, "rectToRoundTransition", node_id
+    )
+    if not solid.is_valid:
+        raise ValueError(
+            f"invalid_geometry: BRep rectToRoundTransition {node_id} must produce one valid closed solid"
+        )
+    return solid
 
 
 def compact_json(value):
@@ -564,6 +805,7 @@ def evaluate(request):
         elif kind == "extrude": shape = extrude_profile_shape(node, parameters)
         elif kind == "revolve": shape = revolve_profile_shape(node, parameters)
         elif kind == "sweep": shape = sweep_shape(node, parameters)
+        elif kind == "rectToRoundTransition": shape = rect_to_round_transition_shape(node, parameters)
         elif kind == "transform":
             shape = evaluate_node(node["input"])
             translation = vector(node.get("translate", [0, 0, 0]), parameters)

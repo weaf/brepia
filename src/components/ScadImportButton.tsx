@@ -273,7 +273,7 @@ export function ScadImportButton({
               id="scad-folder-entrypoint"
               value={selectedEntrypoint}
               onChange={(event) => setSelectedEntrypoint(event.target.value)}
-              className="w-full rounded-md border border-adam-neutral-700 bg-adam-background-2 px-3 py-2 text-sm text-adam-text-primary outline-none focus:border-adam-neutral-500"
+              className="w-full rounded-md border border-adam-neutral-700 bg-adam-background-2 px-3 py-2 text-sm text-adam-text-primary outline-hidden focus:border-adam-neutral-500"
             >
               {pendingFolder?.entrypointCandidates.map((path) => (
                 <option key={path} value={path}>

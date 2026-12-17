@@ -37,9 +37,9 @@ import {
 const LITERAL_VALUE = '__literal__';
 const EXPRESSION_VALUE = '__expression__';
 const fieldClass =
-  'h-9 w-full rounded-lg border border-adam-neutral-700 bg-adam-neutral-900 px-2 text-xs text-adam-text-primary outline-none focus:border-adam-blue-dark disabled:cursor-not-allowed disabled:opacity-60';
+  'h-9 w-full rounded-lg border border-adam-neutral-700 bg-adam-neutral-900 px-2 text-xs text-adam-text-primary outline-hidden focus:border-adam-blue-dark disabled:cursor-not-allowed disabled:opacity-60';
 const textAreaClass =
-  'min-h-20 w-full rounded-lg border border-adam-neutral-700 bg-adam-neutral-900 px-2 py-2 text-xs text-adam-text-primary outline-none focus:border-adam-blue-dark disabled:cursor-not-allowed disabled:opacity-60';
+  'min-h-20 w-full rounded-lg border border-adam-neutral-700 bg-adam-neutral-900 px-2 py-2 text-xs text-adam-text-primary outline-hidden focus:border-adam-blue-dark disabled:cursor-not-allowed disabled:opacity-60';
 
 type MetadataPropertyRow = {
   key: string;
@@ -514,7 +514,7 @@ export function BrepProjectDefinitionEditor({
         <div className="flex items-center gap-2">
           <CollapsibleTrigger
             aria-label={`${open ? 'Collapse' : 'Expand'} BRep project definition`}
-            className="group flex min-w-0 flex-1 items-center justify-between gap-2 rounded-md py-1 text-xs font-semibold text-adam-text-primary transition-colors focus:outline-none"
+            className="group flex min-w-0 flex-1 items-center justify-between gap-2 rounded-md py-1 text-xs font-semibold text-adam-text-primary transition-colors focus:outline-hidden"
           >
             <span className="flex min-w-0 items-center gap-2">
               <span>Project definition</span>

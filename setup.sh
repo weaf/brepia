@@ -29,7 +29,7 @@ Prepare a Brepia checkout without starting the application.
   --enable-llama-swap-service  Install and enable a user systemd unit explicitly
   -h, --help               Show this help
 
-Node is installed from official nodejs.org 22.x release/checksum files when
+Node is installed from official nodejs.org 26.x release/checksum files when
 needed. No secrets, models or passwords are requested, stored or printed.
 EOF
 }
@@ -85,14 +85,14 @@ node_version_supported() {
   local actual="$1" major minor
   IFS=. read -r major minor _ <<<"$actual"
   [[ "${major:-0}" =~ ^[0-9]+$ && "${minor:-0}" =~ ^[0-9]+$ ]] || return 1
-  (( (major == 20 && minor >= 19) || (major == 22 && minor >= 12) ))
+  (( major == 26 ))
 }
 have_good_node() {
   command -v node >/dev/null 2>&1 || return 1
   node_version_supported "$(node -p 'process.versions.node' 2>/dev/null)" || return 1
   command -v npm >/dev/null 2>&1 || return 1
   local major; major="$(npm -v 2>/dev/null | cut -d. -f1)"
-  [[ "$major" =~ ^[0-9]+$ ]] && ((major >= 10))
+  [[ "$major" =~ ^[0-9]+$ ]] && ((major >= 11))
 }
 ensure_node_bootstrap_prerequisites() {
   local missing=() item
@@ -110,15 +110,15 @@ install_node_local() {
   arch="$(uname -m)"; case "$arch" in x86_64) node_arch=x64;; aarch64|arm64) node_arch=arm64;; *) die "unsupported Node architecture: $arch";; esac
   index="${DATA_DIR}/node-index.json"; version="${BREPIA_NODE_VERSION:-}"
   if [[ -z "$version" ]]; then
-    ((CHECK_ONLY)) && { info 'would resolve latest Node 22.x from nodejs.org'; return; }
+    ((CHECK_ONLY)) && { info 'would resolve latest Node 26.x from nodejs.org'; return; }
     command -v curl >/dev/null || die 'curl is required to install user-local Node.js'
     mkdir -p "$DATA_DIR"; curl -fsSL https://nodejs.org/dist/index.json -o "$index"
     version="$(python3 - "$index" <<'PY'
 import json,sys
 for item in json.load(open(sys.argv[1])):
-    if item['version'].startswith('v22.'):
+    if item['version'].startswith('v26.'):
         print(item['version']); break
-else: raise SystemExit('no Node 22 release found')
+else: raise SystemExit('no Node 26 release found')
 PY
 )"
   fi
@@ -136,7 +136,7 @@ ensure_node() {
   if have_good_node; then info "Node: $(node -v), npm: $(npm -v)"; return; fi
   if ((CHECK_ONLY)); then
     ensure_node_bootstrap_prerequisites
-    info 'Node/npm missing or too old; user-local Node 22.x install planned'
+    info 'Node/npm missing or unsupported; user-local Node 26.x install planned'
     return
   fi
   ensure_node_bootstrap_prerequisites

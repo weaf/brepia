@@ -125,7 +125,7 @@ function NavigationLinks({
               key={id}
               type="button"
               onClick={() => onSelectNode(id)}
-              className="rounded-md border border-adam-neutral-700 bg-adam-neutral-900 px-1.5 py-1 font-mono text-adam-neutral-300 transition-colors hover:border-adam-blue-dark/60 hover:text-adam-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-adam-blue-dark"
+              className="rounded-md border border-adam-neutral-700 bg-adam-neutral-900 px-1.5 py-1 font-mono text-adam-neutral-300 transition-colors hover:border-adam-blue-dark/60 hover:text-adam-text-primary focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-adam-blue-dark"
             >
               {id}
             </button>
@@ -260,7 +260,7 @@ export function BrepDependencyGraph({
                 aria-pressed={selected}
                 aria-label={`${node.id}, ${node.type}${node.isResult ? ', result node' : ''}${roles.length > 0 ? `, project-object roles ${roleLabels}` : ''}`}
                 onClick={() => onSelectNode(node.id)}
-                className={`absolute flex flex-col justify-center rounded-lg border px-2.5 py-2 text-left shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-adam-blue-dark ${
+                className={`absolute flex flex-col justify-center rounded-lg border px-2.5 py-2 text-left shadow-xs transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-adam-blue-dark ${
                   selected
                     ? 'border-adam-blue-dark bg-adam-blue-dark/15'
                     : related

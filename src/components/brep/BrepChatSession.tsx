@@ -3,18 +3,24 @@ import { BrepIterationModelCard } from '@/components/brep/BrepIterationModelCard
 import { useBrepFeatureWorkspace } from '@/components/brep/BrepFeatureWorkspace';
 import { SuggestionPills } from '@/components/chat/SuggestionPills';
 import TextAreaChat from '@/components/TextAreaChat';
+import {
+  acpTurnRequestOptions,
+  type CodexReasoningEffort,
+} from '@/lib/acpTurnOptions';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   CONNECTION_INTERRUPTED_MESSAGE,
   userFacingChatError,
 } from '@/hooks/chatErrorPresentation';
-import { useCachedAiChat } from '@/hooks/useCachedAiChat';
+import {
+  clearCachedAiChatPending,
+  markCachedAiChatPending,
+  useCachedAiChat,
+  useCachedAiChatPending,
+} from '@/hooks/useCachedAiChat';
 import { useToast } from '@/hooks/use-toast';
 import { apiUrl } from '@/services/api';
-import {
-  messageRowToChatMessage,
-  type ChatMessage,
-} from '@/lib/aiMessages';
+import { messageRowToChatMessage, type ChatMessage } from '@/lib/aiMessages';
 import {
   getLatestBrepGenerationRun,
   useLatestBrepGenerationRun,
@@ -145,6 +151,16 @@ export function BrepChatSession({
   // instances separate so a previously mounted OpenSCAD editor cannot leak
   // auto-continuation/callback state into the native BRep workspace.
   const chatCacheId = `brep:${conversation.id}`;
+  const handoffPending = useCachedAiChatPending(chatCacheId);
+
+  const [acpThinking, setAcpThinking] = useState(false);
+  const [acpReasoningEffort, setAcpReasoningEffort] =
+    useState<CodexReasoningEffort>('default');
+  const acpBodyForModel = useCallback(
+    (selectedModel: Model) =>
+      acpTurnRequestOptions(selectedModel, acpThinking, acpReasoningEffort),
+    [acpThinking, acpReasoningEffort],
+  );
   const submitInFlightRef = useRef(false);
   const [persistedAttempt, setPersistedAttempt] =
     useState<PersistedBrepAttempt | null>(() =>
@@ -197,7 +213,8 @@ export function BrepChatSession({
     pollWhenMissing: Boolean(trackedRequestMessageId),
   });
   const durableGenerationActive = Boolean(
-    durableGenerationRun && !isGenerationRunTerminal(durableGenerationRun.status),
+    durableGenerationRun &&
+    !isGenerationRunTerminal(durableGenerationRun.status),
   );
   const durableSourceEditing = Boolean(
     durableGenerationRun && isGenerationRunAiEditing(durableGenerationRun),
@@ -206,7 +223,9 @@ export function BrepChatSession({
     trackedRequestMessageId && !durableGenerationRun,
   );
   const displayedModel =
-    (durableGenerationActive ? durableGenerationRun?.requestedModelId : undefined) ??
+    (durableGenerationActive
+      ? durableGenerationRun?.requestedModelId
+      : undefined) ??
     (durableHandoffPending ? persistedAttempt?.model : undefined) ??
     model;
 
@@ -348,7 +367,10 @@ export function BrepChatSession({
     status === 'streaming' ||
     isRecoveringInterruptedTurn;
   const isLoading =
-    sdkLoading || durableGenerationActive || durableHandoffPending;
+    sdkLoading ||
+    handoffPending ||
+    durableGenerationActive ||
+    durableHandoffPending;
 
   useEffect(() => {
     // The chat can remain visibly busy through native evaluation after the new
@@ -440,10 +462,15 @@ export function BrepChatSession({
           baselineRunId: null,
           model,
         });
-        await sendMessage(
-          { id: userMessageId, parts, metadata: { model } },
-          { body: { model } },
-        );
+        markCachedAiChatPending(chatCacheId);
+        try {
+          await sendMessage(
+            { id: userMessageId, parts, metadata: { model } },
+            { body: { model, ...acpBodyForModel(model) } },
+          );
+        } finally {
+          clearCachedAiChatPending(chatCacheId);
+        }
       } finally {
         submitInFlightRef.current = false;
       }
@@ -453,9 +480,11 @@ export function BrepChatSession({
       conversation.type,
       model,
       onSendParts,
+      acpBodyForModel,
       persistAttempt,
       sendMessage,
       toast,
+      chatCacheId,
     ],
   );
 
@@ -469,12 +498,25 @@ export function BrepChatSession({
         model,
       });
       setMessages(parentPath);
-      await sendMessage(
-        { id: newUserMessageId, parts, metadata: { model } },
-        { body: { model } },
-      );
+      markCachedAiChatPending(chatCacheId);
+      try {
+        await sendMessage(
+          { id: newUserMessageId, parts, metadata: { model } },
+          { body: { model, ...acpBodyForModel(model) } },
+        );
+      } finally {
+        clearCachedAiChatPending(chatCacheId);
+      }
     },
-    [model, onEdit, persistAttempt, sendMessage, setMessages],
+    [
+      chatCacheId,
+      model,
+      onEdit,
+      acpBodyForModel,
+      persistAttempt,
+      sendMessage,
+      setMessages,
+    ],
   );
 
   const handleRetry = useCallback(
@@ -493,12 +535,16 @@ export function BrepChatSession({
         });
       }
       await onRetry(assistant);
-      await regenerate({ messageId: assistant.id, body: { model: nextModel } });
+      await regenerate({
+        messageId: assistant.id,
+        body: { model: nextModel, ...acpBodyForModel(nextModel) },
+      });
     },
     [
       conversation.id,
       model,
       onRetry,
+      acpBodyForModel,
       persistAttempt,
       regenerate,
       setModel,
@@ -540,10 +586,10 @@ export function BrepChatSession({
   return (
     <>
       <ScrollArea
-        className="relative w-full min-w-0 max-w-full flex-1 self-center overflow-x-hidden px-3 py-0 md:min-h-0 md:p-4 [&_[data-radix-scroll-area-viewport]]:overflow-x-hidden"
+        className="relative w-full max-w-full min-w-0 flex-1 self-center overflow-x-hidden px-3 py-0 **:data-radix-scroll-area-viewport:overflow-x-hidden md:min-h-0 md:p-4"
         ref={scrollRef}
       >
-        <div className="mx-auto flex w-full min-w-0 max-w-3xl flex-col gap-4 pb-6 md:gap-8 md:pb-4">
+        <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-4 pb-6 md:gap-8 md:pb-4">
           {branchNodes.map((node, index) => {
             const isLastMessage = index === branchNodes.length - 1;
             const brepArtifact =
@@ -616,6 +662,10 @@ export function BrepChatSession({
           conversation={conversation}
           executionMode={executionMode}
           onExecutionModeChange={onExecutionModeChange}
+          acpThinking={acpThinking}
+          onAcpThinkingChange={setAcpThinking}
+          acpReasoningEffort={acpReasoningEffort}
+          onAcpReasoningEffortChange={setAcpReasoningEffort}
         />
       </div>
     </>

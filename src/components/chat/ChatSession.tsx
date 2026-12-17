@@ -2,19 +2,32 @@ import { MessageBubble } from '@/components/chat/MessageBubble';
 import { CreativeGenerationActivity } from '@/components/chat/CreativeGenerationActivity';
 import { SuggestionPills } from '@/components/chat/SuggestionPills';
 import TextAreaChat from '@/components/TextAreaChat';
+import {
+  acpTurnRequestOptions,
+  type CodexReasoningEffort,
+} from '@/lib/acpTurnOptions';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useAuth } from '@/contexts/AuthContext';
-import { useCachedAiChat } from '@/hooks/useCachedAiChat';
+import {
+  clearCachedAiChatPending,
+  markCachedAiChatPending,
+  useCachedAiChat,
+  useCachedAiChatPending,
+} from '@/hooks/useCachedAiChat';
 import {
   CONNECTION_INTERRUPTED_MESSAGE,
   userFacingChatError,
 } from '@/hooks/chatErrorPresentation';
 import { useToast } from '@/hooks/use-toast';
 import { previewScadColoredViaToolWorker } from '@/worker/toolWorker';
+import { openScadGeometryFeedback } from '@/lib/openScadGeometryFeedback';
+import { pngDataUrlToBlob } from '@/utils/pngDataUrlToBlob';
+import { shouldContinueMeasuredGeometryRepair } from '@/lib/openScadRepairBudget';
 import { apiUrl } from '@/services/api';
 import { messageRowToChatMessage, type ChatMessage } from '@/lib/aiMessages';
 import { getCreativeInputValidationIssue } from '@/lib/creativeInputValidation';
 import { collectStuckToolRecovery } from '@/components/chat/stuckToolRecovery';
+import { isChatSessionLoading } from '@/components/chat/processingStatus';
 import {
   AssistantRowMissingError,
   shouldPollForPendingAssistant,
@@ -58,7 +71,7 @@ import type {
 } from '@shared/types';
 import { useQueryClient } from '@tanstack/react-query';
 import posthog from 'posthog-js';
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 interface ChatSessionProps {
   conversation: Conversation;
@@ -344,6 +357,16 @@ export function ChatSession({
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const handoffPending = useCachedAiChatPending(conversation.id);
+
+  const [acpThinking, setAcpThinking] = useState(false);
+  const [acpReasoningEffort, setAcpReasoningEffort] =
+    useState<CodexReasoningEffort>('default');
+  const acpBodyForModel = useCallback(
+    (selectedModel: Model) =>
+      acpTurnRequestOptions(selectedModel, acpThinking, acpReasoningEffort),
+    [acpThinking, acpReasoningEffort],
+  );
 
   const authHeaders = useCallback(async (): Promise<Record<string, string>> => {
     const token = (await supabase.auth.getSession()).data.session?.access_token;
@@ -573,6 +596,18 @@ export function ChatSession({
             ? { userId: user.id, conversationId: conversation.id }
             : undefined,
         );
+        const latestUserMessage = [...messagesRef.current]
+          .reverse()
+          .find((message) => message.role === 'user');
+        const latestRequest =
+          latestUserMessage?.parts
+            .map((part) => (part.type === 'text' ? part.text : ''))
+            .filter(Boolean)
+            .join('\n') ?? '';
+        const geometryFeedback = await openScadGeometryFeedback(
+          stl,
+          latestRequest,
+        );
         let inspectionUploaded = false;
         try {
           if (user?.id) {
@@ -580,9 +615,7 @@ export function ChatSession({
               stl,
               off,
             });
-            const inspectionBlob = await fetch(inspectionDataUrl).then(
-              (response) => response.blob(),
-            );
+            const inspectionBlob = pngDataUrlToBlob(inspectionDataUrl);
             const inspectionPath = `${user.id}/${conversation.id}/inspection-preview-${toolCall.toolCallId}`;
             const { error: inspectionUploadError } = await supabase.storage
               .from('images')
@@ -609,9 +642,7 @@ export function ChatSession({
             if (!thumbnailDataUrl) {
               thumbnailDataUrl = await generatePreview(stl, 'stl');
             }
-            const thumbnailBlob = await fetch(thumbnailDataUrl).then(
-              (response) => response.blob(),
-            );
+            const thumbnailBlob = pngDataUrlToBlob(thumbnailDataUrl);
             const previewPath = `${user.id}/${conversation.id}/preview-${toolCall.toolCallId}`;
             const { error: thumbnailUploadError } = await supabase.storage
               .from('images')
@@ -634,9 +665,12 @@ export function ChatSession({
             views: inspectionViews,
             imageAttached: inspectionUploaded,
           },
-          message: inspectionUploaded
-            ? 'Compilation successful. Inspect the multi-view render in this tool result against the user request from every visible angle. If any required feature is missing, wrong, too simple, disconnected, non-printable, hidden from some view, or visually unclear, call build_parametric_model again with a corrected complete OpenSCAD script. If all views satisfy the request, give a concise final response.'
-            : 'Compilation successful, but the multi-view preview sheet was not available. Review the OpenSCAD you wrote against the user request. If anything is missing, wrong, too simple, disconnected, non-printable, or visually unclear, call build_parametric_model again with a corrected complete OpenSCAD script. If it satisfies the request, give a concise final response.',
+          message:
+            (inspectionUploaded
+              ? 'Compilation successful. Inspect the multi-view render in this tool result against the user request from every visible angle. If any required feature is missing, wrong, too simple, disconnected, non-printable, hidden from some view, or visually unclear, call build_parametric_model again with a corrected complete OpenSCAD script. If all views satisfy the request, give a concise final response.'
+              : 'Compilation successful, but the multi-view preview sheet was not available. Review the OpenSCAD you wrote against the user request. If anything is missing, wrong, too simple, disconnected, non-printable, or visually unclear, call build_parametric_model again with a corrected complete OpenSCAD script. If it satisfies the request, give a concise final response.') +
+            '\n\n' +
+            geometryFeedback,
         };
 
         const successPart = {
@@ -661,7 +695,7 @@ export function ChatSession({
             toast({
               title: "Couldn't save this step",
               description:
-                "The model is shown but the build wasn't saved, so Adam paused. Please retry.",
+                "The model is shown but the build wasn't saved, so Brepia paused. Please retry.",
               variant: 'destructive',
             });
           }
@@ -689,7 +723,8 @@ export function ChatSession({
     sendAutomaticallyWhen: (ctx) => {
       if (persistFailedRef.current) return false;
       return conversation.type === 'parametric'
-        ? lastAssistantMessageIsCompleteWithParametricBuild(ctx)
+        ? lastAssistantMessageIsCompleteWithParametricBuild(ctx) &&
+            shouldContinueMeasuredGeometryRepair(ctx.messages)
         : lastAssistantMessageIsCompleteWithToolCalls(ctx);
     },
     onData: (part) => {
@@ -741,7 +776,7 @@ export function ChatSession({
       console.error('[chat]', error);
       const message = error instanceof Error ? error.message : String(error);
       toast({
-        title: 'Adam ran into a problem',
+        title: 'Brepia encountered a problem',
         description: message || 'The model call failed. Please try again.',
         variant: 'destructive',
       });
@@ -836,10 +871,11 @@ export function ChatSession({
     !!chatError &&
     userFacingChatError(chatError).message === CONNECTION_INTERRUPTED_MESSAGE &&
     shouldPollForPendingAssistant(dbMessages);
-  const isLoading =
-    status === 'submitted' ||
-    status === 'streaming' ||
-    isRecoveringInterruptedTurn;
+  const isLoading = isChatSessionLoading({
+    status,
+    isRecoveringInterruptedTurn,
+    handoffPending,
+  });
 
   useEffect(() => {
     onLoadingChange?.(isLoading);
@@ -954,16 +990,22 @@ export function ChatSession({
       });
 
       const { userMessageId } = await onSendParts(submittedParts);
-      await sendMessage(
-        { id: userMessageId, parts: submittedParts, metadata: { model } },
-        { body: { model } },
-      );
+      markCachedAiChatPending(conversation.id);
+      try {
+        await sendMessage(
+          { id: userMessageId, parts: submittedParts, metadata: { model } },
+          { body: { model, ...acpBodyForModel(model) } },
+        );
+      } finally {
+        clearCachedAiChatPending(conversation.id);
+      }
     },
     [
       conversation.id,
       conversation.type,
       model,
       onSendParts,
+      acpBodyForModel,
       sendMessage,
       toast,
       user?.id,
@@ -975,12 +1017,17 @@ export function ChatSession({
       const parts: AppUIMessage['parts'] = [{ type: 'text', text }];
       const { newUserMessageId, parentPath } = await onEdit(original, parts);
       setMessages(parentPath);
-      await sendMessage(
-        { id: newUserMessageId, parts, metadata: { model } },
-        { body: { model } },
-      );
+      markCachedAiChatPending(conversation.id);
+      try {
+        await sendMessage(
+          { id: newUserMessageId, parts, metadata: { model } },
+          { body: { model, ...acpBodyForModel(model) } },
+        );
+      } finally {
+        clearCachedAiChatPending(conversation.id);
+      }
     },
-    [model, onEdit, sendMessage, setMessages],
+    [conversation.id, model, onEdit, acpBodyForModel, sendMessage, setMessages],
   );
 
   const handleRetry = useCallback(
@@ -989,10 +1036,10 @@ export function ChatSession({
       await onRetry(assistant);
       await regenerate({
         messageId: assistant.id,
-        body: { model: nextModel },
+        body: { model: nextModel, ...acpBodyForModel(nextModel) },
       });
     },
-    [model, onRetry, regenerate, setModel],
+    [model, onRetry, acpBodyForModel, regenerate, setModel],
   );
 
   const handleRestore = useCallback(
@@ -1022,11 +1069,11 @@ export function ChatSession({
   return (
     <>
       <ScrollArea
-        className="relative w-full min-w-0 max-w-full flex-1 self-center overflow-x-hidden px-3 py-0 md:min-h-0 md:p-4 [&_[data-radix-scroll-area-viewport]]:overflow-x-hidden"
+        className="relative w-full max-w-full min-w-0 flex-1 self-center overflow-x-hidden px-3 py-0 **:data-radix-scroll-area-viewport:overflow-x-hidden md:min-h-0 md:p-4"
         ref={scrollRef}
       >
-        <div className="pointer-events-none sticky left-0 top-0 z-50 h-3 bg-gradient-to-b from-adam-bg-secondary-dark/90 to-transparent md:hidden" />
-        <div className="mx-auto flex w-full min-w-0 max-w-3xl flex-col gap-4 pb-6 md:gap-8 md:pb-4">
+        <div className="from-adam-bg-secondary-dark/90 pointer-events-none sticky top-0 left-0 z-50 h-3 bg-linear-to-b to-transparent md:hidden" />
+        <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-4 pb-6 md:gap-8 md:pb-4">
           {branchNodes.map((node, index) => {
             const isLastMessage = index === branchNodes.length - 1;
             return (
@@ -1080,7 +1127,7 @@ export function ChatSession({
         <TextAreaChat
           type={conversation.type}
           onSubmit={(parts) => void handleSend(parts)}
-          placeholder="Keep iterating with Adam..."
+          placeholder="Keep iterating with Brepia..."
           isLoading={isLoading}
           stopGenerating={() => void stopGeneration()}
           model={model}
@@ -1088,6 +1135,10 @@ export function ChatSession({
           conversation={conversation}
           executionMode={executionMode}
           onExecutionModeChange={onExecutionModeChange}
+          acpThinking={acpThinking}
+          onAcpThinkingChange={setAcpThinking}
+          acpReasoningEffort={acpReasoningEffort}
+          onAcpReasoningEffortChange={setAcpReasoningEffort}
         />
       </div>
     </>

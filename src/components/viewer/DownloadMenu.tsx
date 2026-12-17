@@ -798,7 +798,7 @@ export function DownloadMenu({
         </DropdownMenuContent>
       </DropdownMenu>
       <div
-        className="pointer-events-none fixed -left-[1000px] -top-[1000px] z-[-1]"
+        className="pointer-events-none fixed left-[-1000px] top-[-1000px] z-[-1]"
         style={{
           width: '512px',
           height: '317px',

@@ -44,13 +44,14 @@ import { formatBrepScalar, isBrepParameterReference } from '@shared/brepScalar';
 const LITERAL_VALUE = '__literal__';
 const EXPRESSION_VALUE = '__expression__';
 const fieldClass =
-  'h-9 w-full rounded-lg border border-adam-neutral-700 bg-adam-neutral-900 px-2 text-xs text-adam-text-primary outline-none focus:border-adam-blue-dark disabled:cursor-not-allowed disabled:opacity-60';
+  'h-9 w-full rounded-lg border border-adam-neutral-700 bg-adam-neutral-900 px-2 text-xs text-adam-text-primary outline-hidden focus:border-adam-blue-dark disabled:cursor-not-allowed disabled:opacity-60';
 const NODE_TYPES: BrepNode['type'][] = [
   'box',
   'cylinder',
   'extrude',
   'revolve',
   'sweep',
+  'rectToRoundTransition',
   'transform',
   'mirror',
   'linearPattern',
@@ -79,6 +80,8 @@ function nodeTypeLabel(type: BrepNode['type']): string {
       return 'Revolve';
     case 'sweep':
       return '90° circular sweep';
+    case 'rectToRoundTransition':
+      return 'Rect-to-round transition';
     case 'transform':
       return 'Transform';
     case 'mirror':
@@ -116,6 +119,18 @@ function defaultExtrudeProfile(type: BrepProfile['type']): BrepProfile {
           { u: 50, v: -50 },
           { u: 50, v: 50 },
           { u: -50, v: 50 },
+        ],
+      };
+    case 'closedCubicBezier':
+      return {
+        type,
+        start: { u: -50, v: 0 },
+        segments: [
+          {
+            control1: { u: -50, v: 50 },
+            control2: { u: 50, v: 50 },
+            end: { u: 50, v: 0 },
+          },
         ],
       };
   }
@@ -223,6 +238,18 @@ function createNodeDraft(
           secondLegLength: 700,
           bendRadius: 150,
         },
+      };
+    case 'rectToRoundTransition':
+      return {
+        id,
+        type,
+        inletWidth: 400,
+        inletHeight: 300,
+        outletDiameter: 250,
+        wallThickness: 1.2,
+        length: 600,
+        outletOffsetX: 80,
+        outletOffsetY: 40,
       };
     case 'transform': {
       const input = preferredInputNodeId(project, selectedNodeId);
@@ -643,6 +670,7 @@ function ExtrudeProfileFields({
           <option value="rectangle">Rectangle</option>
           <option value="circle">Circle</option>
           <option value="closedPolyline">Closed polyline</option>
+          <option value="closedCubicBezier">Closed cubic Bézier</option>
         </select>
       </label>
 
@@ -674,6 +702,19 @@ function ExtrudeProfileFields({
           disabled={disabled}
           onChange={(radius) => onChange({ ...profile, radius })}
         />
+      ) : profile.type === 'closedCubicBezier' ? (
+        <div className="grid gap-2 rounded-lg border border-adam-neutral-800 p-3 text-xs text-adam-neutral-300">
+          <div>
+            Closed cubic Bézier · {profile.segments.length} segment
+            {profile.segments.length === 1 ? '' : 's'}
+          </div>
+          <p className="text-[10px] leading-4 text-adam-neutral-500">
+            E6 keeps Bézier topology bounded and canonical. Existing control
+            points are preserved here but are not edited in the legacy feature
+            editor; use canonical project/AI authoring for control-point
+            changes.
+          </p>
+        </div>
       ) : (
         <div className="grid gap-3">
           <div className="flex items-center justify-between gap-3">
@@ -998,6 +1039,85 @@ function NodeEditorFields({
             Profile radius must remain smaller than bend radius. No arbitrary
             paths or twist controls are supported.
           </p>
+        </div>
+      );
+
+    case 'rectToRoundTransition':
+      return (
+        <div className="grid gap-4">
+          <div className="grid gap-3 rounded-lg border border-adam-neutral-800 p-3">
+            <p className="text-xs font-medium text-adam-neutral-200">Inlet</p>
+            <ScalarField
+              label="Inlet width"
+              value={node.inletWidth}
+              unit="mm"
+              project={project}
+              disabled={disabled}
+              onChange={(inletWidth) => onChange({ ...node, inletWidth })}
+            />
+            <ScalarField
+              label="Inlet height"
+              value={node.inletHeight}
+              unit="mm"
+              project={project}
+              disabled={disabled}
+              onChange={(inletHeight) => onChange({ ...node, inletHeight })}
+            />
+          </div>
+          <div className="grid gap-3 rounded-lg border border-adam-neutral-800 p-3">
+            <p className="text-xs font-medium text-adam-neutral-200">Outlet</p>
+            <ScalarField
+              label="Outlet diameter"
+              value={node.outletDiameter}
+              unit="mm"
+              project={project}
+              disabled={disabled}
+              onChange={(outletDiameter) =>
+                onChange({ ...node, outletDiameter })
+              }
+            />
+            <ScalarField
+              label="Outlet axis offset X"
+              value={node.outletOffsetX}
+              unit="mm"
+              project={project}
+              disabled={disabled}
+              onChange={(outletOffsetX) => onChange({ ...node, outletOffsetX })}
+            />
+            <ScalarField
+              label="Outlet axis offset Y"
+              value={node.outletOffsetY}
+              unit="mm"
+              project={project}
+              disabled={disabled}
+              onChange={(outletOffsetY) => onChange({ ...node, outletOffsetY })}
+            />
+          </div>
+          <div className="grid gap-3 rounded-lg border border-adam-neutral-800 p-3">
+            <p className="text-xs font-medium text-adam-neutral-200">
+              Transition
+            </p>
+            <ScalarField
+              label="Nominal wall thickness"
+              value={node.wallThickness}
+              unit="mm"
+              project={project}
+              disabled={disabled}
+              onChange={(wallThickness) => onChange({ ...node, wallThickness })}
+            />
+            <ScalarField
+              label="Transition length"
+              value={node.length}
+              unit="mm"
+              project={project}
+              disabled={disabled}
+              onChange={(length) => onChange({ ...node, length })}
+            />
+            <p className="text-[10px] leading-4 text-adam-neutral-500">
+              Wall thickness defines nominal endpoint bores; the derived inner
+              surface is not a constant-normal-thickness guarantee.
+            </p>
+          </div>
         </div>
       );
 
@@ -1659,7 +1779,7 @@ export function BrepFeatureEditor({
         <div className="flex items-center gap-2">
           <CollapsibleTrigger
             aria-label={`${open ? 'Collapse' : 'Expand'} BRep features`}
-            className="group flex min-w-0 flex-1 items-center justify-between gap-2 rounded-md py-1 text-xs font-semibold text-adam-text-primary transition-colors focus:outline-none"
+            className="group flex min-w-0 flex-1 items-center justify-between gap-2 rounded-md py-1 text-xs font-semibold text-adam-text-primary transition-colors focus:outline-hidden"
           >
             <span className="flex items-center gap-2">
               Features
@@ -1733,7 +1853,7 @@ export function BrepFeatureEditor({
                   type="button"
                   aria-pressed={selected}
                   onClick={() => editNode(node)}
-                  className={`flex w-full items-start gap-2 rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-adam-blue-dark ${
+                  className={`flex w-full items-start gap-2 rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-adam-blue-dark ${
                     selected
                       ? 'border-adam-blue-dark/70 bg-adam-blue-dark/10'
                       : 'border-adam-neutral-800 bg-adam-neutral-900/40 hover:border-adam-neutral-700 hover:bg-adam-neutral-900'
@@ -1762,7 +1882,7 @@ export function BrepFeatureEditor({
                     <span className="mt-1 block truncate text-[10px] text-adam-neutral-500">
                       {dependencies.length > 0
                         ? `Depends on ${dependencies.join(', ')}`
-                        : `${node.type === 'extrude' ? 'Profile extrusion' : node.type === 'revolve' ? 'Full profile revolve' : node.type === 'sweep' ? 'Planar 90° circular sweep' : 'Primitive'} · node ${index + 1}`}
+                        : `${node.type === 'extrude' ? 'Profile extrusion' : node.type === 'revolve' ? 'Full profile revolve' : node.type === 'sweep' ? 'Planar 90° circular sweep' : node.type === 'rectToRoundTransition' ? 'Rectangular-to-round transition' : 'Primitive'} · node ${index + 1}`}
                     </span>
                   </span>
                   <Pencil

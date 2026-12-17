@@ -317,7 +317,7 @@ function ModelRow({
       <div className="min-w-0">
         <div className="flex min-w-0 flex-wrap items-start gap-x-2 gap-y-1">
           <span
-            className={`min-w-0 break-words text-sm leading-snug sm:truncate ${
+            className={`min-w-0 wrap-break-word text-sm leading-snug sm:truncate ${
               isHidden
                 ? 'text-adam-neutral-400 line-through'
                 : 'text-adam-neutral-50'
@@ -351,7 +351,7 @@ function ModelRow({
 
         <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5">
           {origin ? (
-            <span className="min-w-0 break-words text-xs text-adam-neutral-400">
+            <span className="min-w-0 wrap-break-word text-xs text-adam-neutral-400">
               {origin}
             </span>
           ) : null}
@@ -373,7 +373,7 @@ function ModelRow({
         </div>
 
         {isHidden && entry.unavailableReason && (
-          <div className="mt-1 break-words text-xs text-adam-neutral-500">
+          <div className="mt-1 wrap-break-word text-xs text-adam-neutral-500">
             {entry.unavailableReason}
           </div>
         )}
@@ -806,7 +806,7 @@ export function AiModelsSettings() {
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="break-words text-sm font-medium text-adam-neutral-50">
+                        <span className="wrap-break-word text-sm font-medium text-adam-neutral-50">
                           {group.label}
                         </span>
                         <Badge

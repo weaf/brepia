@@ -66,7 +66,7 @@ export function startLifecycleDiagnostics(): () => void {
   const onVisibilityChange = () =>
     log(`visibility:${document.visibilityState}`);
   const onFocus = () => log('focus');
-  const onBlur = () => log('blur');
+  const onBlur = () => log('blur-sm');
   const onOnline = () => log('online');
   const onOffline = () => log('offline');
   const onBeforeUnload = () => log('beforeunload');
@@ -91,7 +91,7 @@ export function startLifecycleDiagnostics(): () => void {
   return () => {
     document.removeEventListener('visibilitychange', onVisibilityChange);
     window.removeEventListener('focus', onFocus);
-    window.removeEventListener('blur', onBlur);
+    window.removeEventListener('blur-sm', onBlur);
     window.removeEventListener('online', onOnline);
     window.removeEventListener('offline', onOffline);
     window.removeEventListener('beforeunload', onBeforeUnload);

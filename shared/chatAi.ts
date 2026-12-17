@@ -1,3 +1,4 @@
+import type { SavedVariants } from './openScadSavedVariants.ts';
 import { tool, type InferUITools, type UIMessage } from 'ai';
 import { z } from 'zod';
 import { loadBundledInstruction } from './aiInstructionCatalog.ts';
@@ -235,7 +236,13 @@ export type AppUIMessage = UIMessage<
     actualModel?: Model;
     /** Immutable transport selected for this assistant turn. Legacy messages
      * may omit this and the UI must then avoid inventing a transport label. */
-    transportKind?: 'direct' | 'opencode' | 'codex' | 'cli-agent';
+    transportKind?: 'direct' | 'opencode' | 'codex' | 'cli-agent' | 'acp';
+    /** ACP uses one stable transport identity; agent kind is separate. */
+    agentKind?: 'opencode' | 'codex';
+    /** Opaque identity and immutable run/turn association for ACP history. */
+    sessionId?: string;
+    generationRunId?: string;
+    turnId?: string;
     /** OpenCode execution mode used for this turn when relevant. It belongs to
      * message provenance, not only mutable conversation settings. */
     openCodeExecutionMode?: 'cli' | 'streaming';
@@ -250,6 +257,8 @@ export type AppUIMessage = UIMessage<
     // first parameter-control edit and explicitly rebased whenever the user
     // directly saves a new authored entrypoint source from Project files.
     originalCode?: string;
+    /** Per-build identity: tool call + entrypoint. No code or asset duplication. */
+    openScadSavedVariants?: Record<string, SavedVariants>;
   },
   AppDataTypes,
   AppTools

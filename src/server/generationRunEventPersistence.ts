@@ -14,6 +14,7 @@ type GenerationRunEventRow = {
   user_id: string;
   sequence: number;
   kind: string;
+  source_event_id?: string | null;
   invocation_number: number | null;
   candidate_number: number | null;
   build_attempt_number: number | null;
@@ -25,6 +26,8 @@ type GenerationRunEventRow = {
   context_limit_tokens: number | null;
   created_at: string;
 };
+
+const GENERATION_RUN_SOURCE_EVENT_ID_MAX_LENGTH = 128;
 
 export type AppendGenerationRunEventArgs = {
   p_generation_run_id: string;
@@ -40,6 +43,24 @@ export type AppendGenerationRunEventArgs = {
   p_context_used_tokens: number | null;
   p_context_limit_tokens: number | null;
 };
+
+export type AppendGenerationRunEventIdempotentArgs =
+  AppendGenerationRunEventArgs & {
+    p_source_event_id: string;
+  };
+
+function normalizeSourceEventId(value: string): string {
+  const normalized = value.trim();
+  if (
+    !normalized ||
+    normalized.length > GENERATION_RUN_SOURCE_EVENT_ID_MAX_LENGTH
+  ) {
+    throw new Error(
+      `Generation event source identity must be 1-${GENERATION_RUN_SOURCE_EVENT_ID_MAX_LENGTH} characters.`,
+    );
+  }
+  return normalized;
+}
 
 function untypedServiceRoleClient(client: ServiceRoleClient) {
   // Generated Supabase types are refreshed from the local schema. Keep the
@@ -104,6 +125,18 @@ export function generationRunEventRpcArgsFor(
   };
 }
 
+export function generationRunEventIdempotentRpcArgsFor(
+  runId: string,
+  userId: string,
+  input: GenerationRunEventInput,
+  sourceEventId: string,
+): AppendGenerationRunEventIdempotentArgs {
+  return {
+    ...generationRunEventRpcArgsFor(runId, userId, input),
+    p_source_event_id: normalizeSourceEventId(sourceEventId),
+  };
+}
+
 /**
  * Append one telemetry event through the database-owned sequence/retention
  * boundary. The RPC serializes against the parent generation run so concurrent
@@ -113,14 +146,24 @@ export async function appendGenerationRunEvent(
   runId: string,
   userId: string,
   input: GenerationRunEventInput,
-  options: { client?: ServiceRoleClient } = {},
+  options: { client?: ServiceRoleClient; sourceEventId?: string } = {},
 ): Promise<GenerationRunEventSnapshot> {
   const client = untypedServiceRoleClient(
     options.client ?? getServiceRoleSupabaseClient(),
   );
+  const sourceEventId = options.sourceEventId;
   const { data, error } = await client.rpc(
-    'append_generation_run_event',
-    generationRunEventRpcArgsFor(runId, userId, input),
+    sourceEventId === undefined
+      ? 'append_generation_run_event'
+      : 'append_generation_run_event_idempotent',
+    sourceEventId === undefined
+      ? generationRunEventRpcArgsFor(runId, userId, input)
+      : generationRunEventIdempotentRpcArgsFor(
+          runId,
+          userId,
+          input,
+          sourceEventId,
+        ),
   );
 
   if (error) {
@@ -130,11 +173,11 @@ export async function appendGenerationRunEvent(
   }
 
   const row = (Array.isArray(data) ? data[0] : data) as
-    | GenerationRunEventRow
-    | null
-    | undefined;
+    GenerationRunEventRow | null | undefined;
   if (!row) {
-    throw new Error(`Generation run ${runId} telemetry append returned no row.`);
+    throw new Error(
+      `Generation run ${runId} telemetry append returned no row.`,
+    );
   }
   return generationRunEventRowToSnapshot(row);
 }

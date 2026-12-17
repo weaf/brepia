@@ -423,7 +423,7 @@ export function HistoryView() {
               placeholder="Search generations..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="border-0 bg-adam-background-2 pl-6 text-base shadow-[inset_0_0_10px_0_rgba(0,0,0,0.32),0_0_0_2px_rgba(0,0,0,0)] ring-0 transition-shadow duration-300 ease-in-out hover:shadow-[inset_0_0_4px_0_rgba(0,0,0,0.16),0_0_0_2px_rgba(60,60,60,1)] focus:shadow-[inset_0_0_4px_0_rgba(0,0,0,0.16),0_0_0_2px_#00A6FF] focus:outline-none sm:text-sm"
+              className="border-0 bg-adam-background-2 pl-6 text-base shadow-[inset_0_0_10px_0_rgba(0,0,0,0.32),0_0_0_2px_rgba(0,0,0,0)] ring-0 transition-shadow duration-300 ease-in-out hover:shadow-[inset_0_0_4px_0_rgba(0,0,0,0.16),0_0_0_2px_rgba(60,60,60,1)] focus:shadow-[inset_0_0_4px_0_rgba(0,0,0,0.16),0_0_0_2px_#00A6FF] focus:outline-hidden sm:text-sm"
             />
           </div>
 
@@ -455,7 +455,7 @@ export function HistoryView() {
                       Delete
                     </Button>
                   </AlertDialogTrigger>
-                  <AlertDialogContent className="border-[2px] border-adam-neutral-700 bg-adam-background-1">
+                  <AlertDialogContent className="border-2 border-adam-neutral-700 bg-adam-background-1">
                     <AlertDialogHeader>
                       <AlertDialogTitle className="text-adam-neutral-100">
                         Delete selected creations

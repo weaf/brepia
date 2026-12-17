@@ -75,9 +75,9 @@ export function ShareContent({
         </div>
         <div className="flex items-center gap-3 text-xs text-adam-text-secondary">
           {isPublic ? (
-            <div className="ml-1 h-1 w-1 rounded-full bg-[#64D557] outline outline-4 outline-[#79FF6B]/30" />
+            <div className="ml-1 h-1 w-1 rounded-full bg-[#64D557] outline-solid outline-4 outline-[#79FF6B]/30" />
           ) : (
-            <div className="h-3 w-3 rounded-full bg-[#FF392F] outline outline-2 outline-[#FF0000]/30" />
+            <div className="h-3 w-3 rounded-full bg-[#FF392F] outline-solid outline-2 outline-[#FF0000]/30" />
           )}
           {isPublic ? 'Anyone with the link can view' : 'Only you can view'}
         </div>
@@ -136,7 +136,7 @@ export function ShareContent({
             </span>
             <button
               onClick={copyToClipboard}
-              className="flex items-center gap-2 rounded-full border-2 border-black bg-white px-4 py-2 text-sm font-medium text-black focus:outline-none"
+              className="flex items-center gap-2 rounded-full border-2 border-black bg-white px-4 py-2 text-sm font-medium text-black focus:outline-hidden"
             >
               {justCopied ? (
                 <ClipboardCheck className="h-4 w-4" />

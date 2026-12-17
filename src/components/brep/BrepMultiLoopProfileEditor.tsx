@@ -22,15 +22,12 @@ import {
   type BrepProject,
   type BrepScalar,
 } from '@shared/brepProject';
-import {
-  formatBrepScalar,
-  isBrepParameterReference,
-} from '@shared/brepScalar';
+import { formatBrepScalar, isBrepParameterReference } from '@shared/brepScalar';
 
 const LITERAL_VALUE = '__literal__';
 const EXPRESSION_VALUE = '__expression__';
 const fieldClass =
-  'h-9 w-full rounded-lg border border-adam-neutral-700 bg-adam-neutral-900 px-2 text-xs text-adam-text-primary outline-none focus:border-adam-blue-dark disabled:cursor-not-allowed disabled:opacity-60';
+  'h-9 w-full rounded-lg border border-adam-neutral-700 bg-adam-neutral-900 px-2 text-xs text-adam-text-primary outline-hidden focus:border-adam-blue-dark disabled:cursor-not-allowed disabled:opacity-60';
 
 type BrepExtrudeNode = Extract<BrepNode, { type: 'extrude' }>;
 
@@ -103,7 +100,8 @@ function ScalarField({
               if (typeof value === 'number') return;
               const parameter = parameterReference
                 ? project.parameters.find(
-                    (candidate) => candidate.id === parameterReference.parameter,
+                    (candidate) =>
+                      candidate.id === parameterReference.parameter,
                   )
                 : undefined;
               onChange(parameter?.default ?? 0);
@@ -203,7 +201,8 @@ function ProfileLoopFields({
         <div className="grid gap-3">
           <div className="flex items-center justify-between gap-3">
             <span className="text-xs text-adam-neutral-300">
-              Hole points · {loop.points.length}/{BREP_PROJECT_MAX_PROFILE_POINTS}
+              Hole points · {loop.points.length}/
+              {BREP_PROJECT_MAX_PROFILE_POINTS}
             </span>
             <Button
               type="button"
@@ -211,7 +210,8 @@ function ProfileLoopFields({
               size="sm"
               className="h-7 px-2 text-[10px]"
               disabled={
-                disabled || loop.points.length >= BREP_PROJECT_MAX_PROFILE_POINTS
+                disabled ||
+                loop.points.length >= BREP_PROJECT_MAX_PROFILE_POINTS
               }
               onClick={() => {
                 const last = loop.points.at(-1);
@@ -406,9 +406,12 @@ export function BrepMultiLoopProfileEditor({
     setDialogOpen(true);
   };
 
-  const holes = draft?.profile.holes ?? [];
+  const holes =
+    draft?.profile.type === 'closedCubicBezier'
+      ? []
+      : (draft?.profile.holes ?? []);
   const updateHoles = (nextHoles: BrepProfileHole[]) => {
-    if (!draft) return;
+    if (!draft || draft.profile.type === 'closedCubicBezier') return;
     setDraft({
       ...draft,
       profile: {
@@ -439,7 +442,7 @@ export function BrepMultiLoopProfileEditor({
       <Collapsible open={open} onOpenChange={setOpen}>
         <CollapsibleTrigger
           aria-label={`${open ? 'Collapse' : 'Expand'} BRep profile holes`}
-          className="group mt-2 flex w-full items-center justify-between gap-2 rounded-md py-1 text-xs font-semibold text-adam-text-primary transition-colors focus:outline-none"
+          className="group mt-2 flex w-full items-center justify-between gap-2 rounded-md py-1 text-xs font-semibold text-adam-text-primary transition-colors focus:outline-hidden"
         >
           <span className="flex items-center gap-2">
             Profile holes
